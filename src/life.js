@@ -33,7 +33,7 @@ export function safeArc(planet,item,end,clearance,reservations=[]){
 export function life(planet,clearance){
   const actors=[],v=V(),frame=new Matrix4();
   const reservations=new Map();
-  planet.obstacles=planet.items.filter(i=>!['Flower','Grass','Pebble','Ripple'].includes(i.asset.name));
+  planet.obstacles=planet.items.filter(i=>!['Flower','Grass','Pebble','Ripple','Fallen leaves'].includes(i.asset.name));
   for(const item of planet.obstacles){
     const a=item.asset;
     if(!animal(a.name))continue;

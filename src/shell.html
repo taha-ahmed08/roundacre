@@ -59,7 +59,9 @@ body:not(.editing) #save-error{display:none}
 #tiles button{flex-direction:column;gap:3px;background:#ffffff0c;padding:5px 0 7px;height:85px;font-size:11px;white-space:nowrap}
 #tiles img{width:56px;height:56px;pointer-events:none}
 #workbench #world-options{flex-direction:column;align-items:stretch}
-#world-options button{justify-content:start;padding:0 16px}
+#world-options button{justify-content:start;padding:0 16px;min-width:142px}
+#world-options button[aria-current]{color:#ffda94;background:#f6d59b20}
+#world-options button[aria-current]::after{content:"✓";margin-left:auto}
 #workbench #hint{padding:3px 5px 3px 14px;font-size:12px;gap:6px}
 #hint[data-tone=bad]{color:#ffada7}
 #hint[data-tone=good]{color:#91f1cd}
@@ -108,9 +110,7 @@ body.holding main{cursor:grabbing}
     <div id="categories" role="tablist" aria-label="Build categories"></div>
     <div id="tiles"></div>
   </div>
-  <div id="world-options" hidden>
-    <button>Restore Starter World</button><button>Clear World</button><button>Randomize World</button>
-  </div>
+  <div id="world-options" hidden></div>
   <div id="hint" hidden><span id="feedback" role="status"></span><button id="cancel"></button></div>
   <div id="context" hidden>
     <button id="top" title="Orient this point upward">Set as Top</button>

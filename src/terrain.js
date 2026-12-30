@@ -55,10 +55,10 @@ export const patches=[];
 export function shade(n,radius,strength=.6){
   patches.push({n,r2:radius*radius*.01,strength});
 }
-export function ground(blank=false){
+export function ground(blank=false,theme={}){
   const rand=random(91), pos=[],colors=[],ids=[],params=[],grain=[],directions=[];
   // Six spherified faces share identical boundary positions.
-  const count=78, c=new T.Color(),lightGrass=new T.Color(0xbedb52),darkGrass=new T.Color(0x55b951);
+  const count=78, c=new T.Color(),lightGrass=new T.Color(theme.grass?.[1]??0xbedb52),darkGrass=new T.Color(theme.grass?.[0]??0x55b951);
   for(let f=0;f<6;f++){
     for(let j=0;j<=count;j++)for(let i=0;i<=count;i++){
       const id=pos.length/3;
@@ -86,6 +86,7 @@ export function ground(blank=false){
   for(const [name,data] of Object.entries({position:pos,color:colors,land:params}))geo.setAttribute(name,new T.Float32BufferAttribute(data,3));
   geo.setIndex(ids);geo.computeVertexNormals();
   const mat=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
+  mat.customProgramCacheKey=()=>theme.ice?'ice':'pond';
   mat.onBeforeCompile=shader=>{
     // A wider disk filter on the meadow softens distant cast shadows.
     // Estimate the receiver plane to keep grazing slopes free of self-shadow.
@@ -115,6 +116,9 @@ export function ground(blank=false){
       diffuseColor.rgb=mix(sand,diffuseColor.rgb,smoothstep(.225,.31,bank));
       vec3 pond = mix(vec3(.013,.451,.764),vec3(.041,.79,.774),smoothstep(-1.45,-.13,bank));
       pond = mix(pond,vec3(.58,.96,.84),smoothstep(-.16,-.055,bank));
+      ${theme.ice?`pond=mix(vec3(.29,.65,.87),vec3(.73,.96,1.),smoothstep(-1.6,.08,bank));
+      sand=vec3(.89,.96,1.);
+      diffuseColor.rgb=mix(sand,diffuseColor.rgb,smoothstep(.225,.31,bank));`:''}
       diffuseColor.rgb = mix(pond,diffuseColor.rgb,smoothstep(-.034,.017,bank))*vLand.z;
     `);
   };

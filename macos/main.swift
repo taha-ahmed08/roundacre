@@ -195,6 +195,33 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             if self.testing { self.check() }
         }
     }
+    var restoringTestWorld = false
+    func checkSeasonReload() {
+        // Exercise the real UI and the on-disk bridge using an isolated test save.
+        web.evaluateJavaScript("""
+        (()=>{
+          const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
+          click('World');click('Choose World');click('Winter');
+          click('World');click('World Options');click('Clear World');click('Confirm');
+          const mode=document.querySelector('#rotation');
+          mode.value='Z';mode.dispatchEvent(new Event('change'));
+          orbit.flush();
+        })()
+        """) { _,error in
+            guard error == nil else { print("Season switch failed"); exit(1) }
+            DispatchQueue.main.asyncAfter(deadline: .now()+0.45) {
+                let url = self.directory.appendingPathComponent("Winter.json")
+                guard let data = try? Data(contentsOf: url),
+                      let save = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
+                      save["blank"] as? Bool == true else { print("Season write failed"); exit(1) }
+                self.restoringTestWorld = true
+                self.wallpaper()
+                self.installSaves()
+                self.ready = false
+                self.web.reload()
+            }
+        }
+    }
     func check() {
         let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
         precondition(window.level == desktop && desktop.rawValue < icons && window.ignoresMouseEvents && !window.canBecomeKey)
@@ -202,16 +229,22 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         print("Desktop level", desktop.rawValue, "icons", icons, "visible", window.occlusionState.contains(.visible))
         startWorld()
         precondition(worldMode && window.canBecomeKey && !window.ignoresMouseEvents && window.level == .normal)
+        if !restoringTestWorld { checkSeasonReload(); return }
         DispatchQueue.main.asyncAfter(deadline: .now()+1) {
             self.web.evaluateJavaScript("""
             (()=>{const c=document.querySelector('#planet'), gl=c.getContext('webgl2');
+            if(document.querySelector('#rotation').value!=='Z')return null;
             document.querySelector('#build').click();
             const tabs=document.querySelectorAll('#categories button');
             const previews=Array.from(tabs,tab=>{
                 tab.click();
                 return [...document.querySelectorAll('#tiles img')].filter(img=>img.src.startsWith('data:image/png') && img.src.length>500).length;
             });
+            tabs[2].click();
+            if([...document.querySelectorAll('#tiles button')].map(b=>b.title).join(',')!=='Reindeer,Polar bear,Penguin,Arctic fox')return null;
             orbit.escape();
+            const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
+            click('World');click('Choose World');click('Summer');
             if(tabs.length!==5 || previews.some(count=>count<3))return null;
             return [c.width,c.height,gl.getError(),getComputedStyle(document.querySelector('header')).display,
                     getComputedStyle(document.querySelector('footer')).display,

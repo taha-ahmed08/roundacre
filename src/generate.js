@@ -52,14 +52,21 @@ export function generate(planet,seed=Math.random()*4294967296){
     const n=anywhere();
     if(trail(n)<1.8)place('Windmill',n);
   }
+  const animals=planet.theme?.animals||['Cow','Sheep','Hen','Duck'];
+  const landAnimals=animals.filter(name=>name!=='Duck');
   for(const lake of lakes){
-    for(let j=0;j<4;j++)place('Duck',near(lake.center,1.55));
+    if(animals.includes('Duck'))for(let j=0;j<4;j++)place('Duck',near(lake.center,1.55));
     for(let j=0;j<8;j++)place('Lily pad',near(lake.center,3));
   }
   for(let j=0;j<19;j++){
-    const n=anywhere(),kind=pick(['Cow','Sheep','Hen']);
+    const n=anywhere(),kind=landAnimals[j%landAnimals.length];
     for(let k=0;k<5;k++)place(kind,near(n,2.3));
   }
+  for(const name of animals){
+    for(let k=0;k<120&&!items.some(i=>i.asset.name===name);k++)
+      place(name,name==='Duck'?near(pick(lakes).center,1.3):anywhere());
+  }
+  for(const name of planet.theme?.decor||[])for(let i=0;i<65;i++)place(name,anywhere());
   for(let i=0;i<33;i++){
     const n=anywhere(),kind=pick(['Pine','Pine','Apple tree','Tree','Cherry tree']);
     for(let k=0;k<8;k++)place(k%4?kind:'Pine',near(n,2.8));

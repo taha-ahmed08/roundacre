@@ -3,7 +3,8 @@ import {Model,V,paint,basis} from './models.js';
 import {height,ground,patches,waterDistance,pondBank} from './terrain.js';
 import {village} from './village.js';
 import {fenceRun,boardwalk} from './fence.js';
-import {life} from './life.js';
+import {seasons,seasonalAssets,replacement,atmosphere} from './seasons.js';
+import {life,animal} from './life.js';
 import {farm} from './animals.js';
 import {garden} from './garden.js';
 
@@ -28,7 +29,7 @@ class Catalog extends Model {
   }
 }
 
-const detail=new Set(['Grass','Pebble','Ripple','Flower']);
+const detail=new Set(['Grass','Pebble','Ripple','Flower','Fallen leaves']);
 // Signed clearance from ground contact, independent of eaves and foliage.
 export function clearance(item,n){
   const {name,radius,up,yaw}=item.asset;
@@ -62,6 +63,11 @@ export function pose(id,asset,point=asset.origin,orientation=new T.Quaternion())
   const up=asset.up.clone().applyQuaternion(orientation);
   const shadows=point===asset.origin&&asset.name!=='Fence'?asset.shadows:asset.shadows.map(p=>({...p,n:p.n.clone().multiplyScalar(height(p.n)).applyMatrix4(matrix).normalize()}));
   const centers=[point];
+  if(asset.name==='Jetty'&&!asset.line){
+    const frame=basis(asset.up,1.02,1,asset.origin.length()+.19).premultiply(matrix);
+    centers.length=0;
+    for(let i=-4;i<=4;i++)centers.push(V(0,0,i*.24).applyMatrix4(frame));
+  }
   if(asset.name==='Fence'){
     centers.length=0;
     for(const {n} of shadows){
@@ -104,7 +110,7 @@ export function collision(candidate,items){
 
 function copyPart(src,a,offset,positions,colors,indices,first,matrix){
   const start=a.vertex*3,end=start+a.vertices*3;
-  colors.set(src.attributes.color.array.subarray(start,end),offset*3);
+  colors.set(a.colors||src.attributes.color.array.subarray(start,end),offset*3);
   const v=V();
   for(let j=0;j<a.vertices;j++){
     v.fromBufferAttribute(src.attributes.position,a.vertex+j).applyMatrix4(matrix).toArray(positions,3*(offset+j));
@@ -137,11 +143,35 @@ export class Planet {
     this.source=models.mesh().geometry;
     this.assets=models.assets;
     this.starter=this.assets.map((a,i)=>pose(i,a));
+    this.original=this.starter;
+    this.catalog=this.assets;
     this.next=this.starter.length;
     this.land=ground();this.blank=false;this.world=world;
     this.batch=new T.Mesh(this.source,paint);
     this.batch.castShadow=this.batch.receiveShadow=true;
     world.add(this.land,this.batch,this.animated);
+    this.apply(this.starter);
+  }
+  configure(name){
+    const theme=this.theme=seasons[name];
+    this.weather?.dispose();
+    this.weather=atmosphere(this.world,theme);
+    this.history=[];this.future=[];this.next=this.original.length;
+    this.assets=seasonalAssets(this.catalog,this.source,theme);
+    const counts={};
+    this.starter=[];
+    for(const item of this.original){
+      const kind=replacement(theme,item,counts);
+      if(!kind)continue;
+      const a=kind===item.asset.name?this.assets[item.asset.index]:this.assets.find(a=>a.name===kind);
+      if(a===item.asset)this.starter.push(item);
+      else if(kind===item.asset.name)this.starter.push(pose(item.id,a));
+      else {
+        const frame=basis(item.up,item.asset.yaw).multiply(basis(a.up).invert());
+        this.starter.push(pose(item.id,a,item.point,new T.Quaternion().setFromRotationMatrix(frame)));
+      }
+    }
+    this.blank=null;
     this.apply(this.starter);
   }
   fresh(asset){return pose(this.next++,asset)}
@@ -152,7 +182,7 @@ export class Planet {
     if(blank!==this.blank){
       this.world.remove(this.land);
       this.land.geometry.dispose();this.land.material.dispose();
-      this.land=ground(blank);this.world.add(this.land);
+      this.land=ground(blank,this.theme);this.world.add(this.land);
       this.blank=blank;
     }
     if(rebuild||terrain.ponds!==this.terrain?.ponds)this.land.sculpt(terrain.ponds);
@@ -160,7 +190,7 @@ export class Planet {
     this.terrain=terrain;
     this.items=items;
     if(this.batch.geometry!==this.source)this.batch.geometry.dispose();
-    this.batch.geometry=items===this.starter?this.source:geometryFor(this.source,items);
+    this.batch.geometry=items===this.original?this.source:geometryFor(this.source,items);
     this.animated.clear();
     this.ends=[];
     let end=0,vertex=0;
@@ -181,6 +211,7 @@ export class Planet {
     this.land.reShade(items.flatMap(item=>item.shadows));
   }
   tick(t,stop=false){
+    this.weather?.tick(t);
     this.animateAnimals(t,stop);
     for(const node of this.animated.children)node.userData.owner.asset.tick(node,t);
   }
@@ -199,9 +230,9 @@ export class Planet {
         current=moveTo(current,hit);
         const a=current.asset;
         for(let j=0;j<a.vertices;j++){
-          v.fromBufferAttribute(this.source.attributes.position,a.vertex+j).applyMatrix4(current.matrix);
+          v.fromBufferAttribute((a.source||this.source).attributes.position,a.vertex+j).applyMatrix4(current.matrix);
           position.setXYZ(offset+j,v.x,v.y,v.z);
-          v.fromBufferAttribute(this.source.attributes.normal,a.vertex+j).applyQuaternion(current.orientation);
+          v.fromBufferAttribute((a.source||this.source).attributes.normal,a.vertex+j).applyQuaternion(current.orientation);
           normal.setXYZ(offset+j,v.x,v.y,v.z);
         }
         for(const attr of [position,normal]){
@@ -307,6 +338,7 @@ export class Planet {
   }
   issue(candidate){
     const {name,radius}=candidate.asset;
+    if(this.theme&&animal(name)&&!this.theme.animals.includes(name))return 'Different season';
     if(name==='Ripple'||['Fence','Jetty'].includes(name)&&!this.items.some(i=>i.id===candidate.id))return 'Use a drawing tool';
     const aquatic=['Duck','Lily pad'].includes(name);
     for(const p of candidate.centers){

@@ -14,7 +14,7 @@ export function fenceRun(planet,line){
   const closed=posts.length>=3&&end.distanceTo(posts[0])<.085;
   if(closed)end=posts[0];
   if(posts.length>1&&end.distanceTo(posts.at(-1))<.04)posts.pop();
-  if(end.distanceTo(posts.at(-1))<.032)return null;
+  if(end.distanceTo(posts.at(-1))<.005)return null;
   posts.push(end);
   const m=new Model(),centers=[],shadows=[];
   let previous;
@@ -58,11 +58,17 @@ export function boardwalk(planet,line){
   if(nodes.length<2)return null;
   let prev,travel=0;
   for(let i=0;i<nodes.length;i++){
-    const n=nodes[i],h=height(n,waterDistance(n,planet.blank,planet.terrain.ponds));
-    const c=n.clone().multiplyScalar(h+.19);
+    const n=nodes[i];
     const dir=V().subVectors(nodes[i+1]||n,nodes[i-1]||n);
     if(dir.lengthSq()<1e-10)dir.subVectors(n,nodes[i-1]);
     const side=V().crossVectors(n,dir).normalize();
+    // Keep the uphill edge above the bank when following a shoreline.
+    let h=height(n,waterDistance(n,planet.blank,planet.terrain.ponds));
+    for(const sign of [-1,1]){
+      const rim=n.clone().addScaledVector(side,.045*sign).normalize();
+      h=Math.max(h,height(rim,waterDistance(rim,planet.blank,planet.terrain.ponds))-.09);
+    }
+    const c=n.clone().multiplyScalar(h+.19);
     const edge=[-1,1].map(k=>c.clone().addScaledVector(side,k*.45));
     if(prev){
       travel+=c.distanceTo(prev.c);

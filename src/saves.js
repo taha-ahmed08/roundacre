@@ -11,13 +11,14 @@ function encode(path){
   return btoa(s);
 }
 export function serialize(planet){
+  const originals=new Map(planet.starter.map((item,i)=>[item,i]));
   const {ponds,path}=planet.terrain;
   return {
     version:1,blank:planet.blank,next:planet.next,
     path:path&&encode(path),
     ponds:ponds.map(p=>p.points?{erase:p.erase,points:p.points.map(array)}:array(p)),
     items:planet.items.map(i=>{
-      if(planet.starter[i.id]===i)return i.id;
+      if(originals.has(i))return originals.get(i);
       if(i.asset.line)return [i.id,i.asset.name,i.asset.line.map(array)];
       return [i.id,i.asset.index,array(i.point),i.orientation.toArray()];
     })

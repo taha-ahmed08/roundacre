@@ -1,12 +1,13 @@
 import * as T from 'three';
 import {V,basis,paint} from './models.js';
-import {geometryFor} from './world.js';
+import {seasons} from './seasons.js';
+import {geometryFor,pose} from './world.js';
 import {height} from './terrain.js';
 
 const groups={
   Buildings:['Cottage','Blue roof','Windmill','Jetty'],
   Nature:['Pine','Cherry tree','Apple tree','Tree','Shrub','Grass','Reeds','Lily pad'],
-  Animals:['Cow','Sheep','Hen','Duck'],
+  Animals:[],
   Terrain:['Water','Erase water','Draw path','Erase path'],
   Decorations:['Fence','Flower','Rock','Pebble']
 };
@@ -69,7 +70,7 @@ function thumbnails(planet,entries){
     const object=new T.Group();
     let mesh;
     if(asset){
-      const original=planet.starter[asset.index];
+      const original=pose(-1,asset);
       mesh=new T.Mesh(geometryFor(planet.source,[original]),paint);
       object.add(mesh);
       if(name==='Windmill'){
@@ -96,7 +97,7 @@ function thumbnails(planet,entries){
   }
   renderer.dispose();renderer.forceContextLoss();
 }
-export function inventory(planet,choose,replace){
+export function inventory(planet,choose,replace,switchSeason){
   const drawer=$('drawer'),menu=$('world-options'),grid=$('tiles');
   const entries=[],tabs=[];
   let category='Buildings',ready=false;
@@ -107,21 +108,27 @@ export function inventory(planet,choose,replace){
     grid.replaceChildren(...entries.filter(e=>e.group===name).map(e=>e.tile));
     grid.scrollTop=0;
   }
-  for(const [group,names] of Object.entries(groups)){
-    const tab=document.createElement('button');
-    icon(tab,group,group);tab.setAttribute('role','tab');tab.onclick=()=>show(group);
-    tabs.push(tab);$('categories').append(tab);
-    for(const name of names){
-      const choices=planet.assets.filter(a=>a.name===(name==='Blue roof'?'Cottage':name));
-      // Both cottage roof palettes are present in the approved starter village.
-      const asset=name==='Cottage'?choices[1]:name==='Blue roof'?choices[2]:
-        choices.sort((a,b)=>a.radius-b.radius)[Math.floor(choices.length*.35)];
-      const tile=document.createElement('button');
-      tile.title=name;tile.textContent=name;
-      tile.onclick=()=>{close();choose(name,['Fence','Jetty'].includes(name)?null:asset)};
-      entries.push({tile,group,name,asset});
+  function populate(){
+    entries.length=tabs.length=0;ready=false;
+    $('categories').replaceChildren();grid.replaceChildren();
+    const catalog={...groups,Animals:planet.theme.animals,Decorations:[...groups.Decorations,...planet.theme.decor||[]]};
+    for(const [group,names] of Object.entries(catalog)){
+      const tab=document.createElement('button');
+      icon(tab,group,group);tab.setAttribute('role','tab');tab.onclick=()=>show(group);
+      tabs.push(tab);$('categories').append(tab);
+      for(const name of names){
+        const choices=planet.assets.filter(a=>a.name===(name==='Blue roof'?'Cottage':name));
+        // Both cottage roof palettes are present in the approved starter village.
+        const asset=name==='Cottage'?choices[1]:name==='Blue roof'?choices[2]:
+          choices.sort((a,b)=>a.radius-b.radius)[Math.floor(choices.length*.35)];
+        const tile=document.createElement('button');
+        tile.title=name;tile.textContent=name;
+        tile.onclick=()=>{close();choose(name,['Fence','Jetty'].includes(name)?null:asset)};
+        entries.push({tile,group,name,asset});
+      }
     }
   }
+  populate();
   function close(){
     drawer.hidden=menu.hidden=true;
     $('world').setAttribute('aria-expanded','false');$('build').setAttribute('aria-expanded','false');
@@ -132,12 +139,35 @@ export function inventory(planet,choose,replace){
       if(!open)return;
       choose(null);
       panel.hidden=false;$(id).setAttribute('aria-expanded','true');
+      if(id==='world')submenu();
       if(id==='build'){
         if(!ready){thumbnails(planet,entries);ready=true}
         show(category);
       }
     };
   }
-  for(const button of menu.children)button.onclick=()=>{close();replace(button.textContent)};
+  function submenu(page){
+    menu.replaceChildren();
+    function add(label,action,active=false){
+      const button=document.createElement('button');
+      button.textContent=label;button.onclick=action;
+      if(active)button.setAttribute('aria-current','true');
+      menu.append(button);
+    }
+    if(!page){
+      add('World Options',()=>submenu('options'));
+      add('Choose World',()=>submenu('choose'));
+      return;
+    }
+    add('‹ World',()=>submenu());
+    if(page==='options'){
+      for(const label of ['Restore Starter World','Clear World','Randomize World'])add(label,()=>{close();replace(label)});
+    }else for(const [name,theme] of Object.entries(seasons)){
+      add(name,()=>{
+        close();
+        if(theme!==planet.theme){switchSeason(name);populate()}
+      },theme===planet.theme);
+    }
+  }
   return {close,get open(){return !drawer.hidden||!menu.hidden}};
 }

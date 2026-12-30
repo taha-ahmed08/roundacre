@@ -2,6 +2,7 @@ import * as T from 'three';
 import {random,V,pi} from './models.js';
 import {storage,serialize,restore} from './saves.js';
 import {Orbit} from './orbit.js';
+import {seasons} from './seasons.js';
 import {Planet} from './world.js';
 import {editor} from './editor.js';
 
@@ -54,15 +55,6 @@ fill.position.set(7,-6,3);
 scene.add(sunlight,rim,fill,new T.HemisphereLight(0xfff4fb,0xb6caff,1.58));
 const planet=new Planet(world);
 const orbit=new Orbit(),rotation=$('#rotation');
-const edit=editor(planet,world,camera,canvas,()=>{changed=true;wake()},()=>{
-  if(WALLPAPER)window.webkit.messageHandlers.finish.postMessage(null);
-},n=>{spin.identity();orbit.setTop(n);rotation.value=orbit.mode;busy()});
-rotation.onchange=()=>{
-  spin.identity();
-  if(rotation.value==='Orbit')orbit.top.set(0,1,0).applyQuaternion(target.clone().invert());
-  orbit.mode=rotation.value;
-  rotation.blur();busy();
-};
 let press=null,carrying=false;
 let zoom=1,targetZoom=1,radius=200,last=0,idleTimer,changed=true;
 const target=orbit.target,spin=new T.Quaternion(),identity=new T.Quaternion(),pointers=new Map();
@@ -83,7 +75,8 @@ function saveError(error){
   $('#save-error').hidden=false;
 }
 const store=storage(WALLPAPER,saveError);
-let season='Summer';
+const savedSeason=store.read('active');
+let season=Object.hasOwn(seasons,savedSeason)?savedSeason:'Summer';
 function saveWorld(){
   if(dirty&&store.write(season,serialize(planet)))dirty=false;
   return !dirty;
@@ -101,6 +94,7 @@ function scheduleView(){
   clearTimeout(saveTimer);saveTimer=setTimeout(saveView,350);
 }
 function loadWorld(){
+  planet.configure(season);
   const data=store.read(season);
   if(data){
     try{restore(planet,data)}catch(error){saveError(error)}
@@ -111,7 +105,23 @@ function loadWorld(){
   if(desktopView)desktopView={cx:view.cx,cy:view.cy,scale:view.scale};
   else {position(view.cx,view.cy);targetZoom=zoom=view.scale}
 }
+function switchSeason(name){
+  if(!flush())return;
+  season=name;
+  loadWorld();
+  store.write('active',season);
+  changed=true;wake();
+}
 loadWorld();
+const edit=editor(planet,world,camera,canvas,()=>{changed=true;wake()},()=>{
+  if(WALLPAPER)window.webkit.messageHandlers.finish.postMessage(null);
+},n=>{spin.identity();orbit.setTop(n);rotation.value=orbit.mode;busy()},switchSeason);
+rotation.onchange=()=>{
+  spin.identity();
+  if(rotation.value==='Orbit')orbit.top.set(0,1,0).applyQuaternion(target.clone().invert());
+  orbit.mode=rotation.value;
+  rotation.blur();busy();
+};
 window.addEventListener('pagehide',flush);
 if(WALLPAPER){
   motion.onchange=()=>{reduced=motion.matches;changed=true;wake()};

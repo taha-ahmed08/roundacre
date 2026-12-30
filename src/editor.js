@@ -3,13 +3,13 @@ import {fenceRun,boardwalk} from './fence.js';
 import {inventory} from './inventory.js';
 import {generate} from './generate.js';
 import * as T from 'three';
-import {moveTo,turnBy,geometryFor} from './world.js';
+import {pose,moveTo,turnBy,geometryFor} from './world.js';
 import {V,paint} from './models.js';
 
 const $=id=>document.getElementById(id);
 const aqua=0x6effcd,red=0xff594f,gold=0xffda79;
 
-export function editor(planet,world,camera,canvas,redraw,finish,setTop){
+export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSeason){
   const dialog=$('confirm-world');
   let held=null,invalid=false;
   const ray=new T.Raycaster();
@@ -40,7 +40,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop){
     select(null);
     if(asset){repeat=true;begin(planet.fresh(asset))}
     else if(name){tool=name;document.body.classList.add('placing');controls()}
-  },replaceWorld);
+  },replaceWorld,name=>{switchSeason(name);select(null)});
 
   const drawing=()=>['Water','Erase water','Fence','Jetty'].includes(tool);
   let rails=null;
@@ -50,7 +50,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop){
   function controls(){
     $('remove').hidden=!selected;
     $('copy').hidden=!selected||['Fence','Jetty'].includes(selected?.asset.name);
-    $('left').hidden=$('right').hidden=!selected||!!selected.asset.source;
+    $('left').hidden=$('right').hidden=!selected||!!selected.asset.line;
     $('context').hidden=(!selected&&!surface)||!!draft;
     $('undo').disabled=!planet.history.length;
     $('redo').disabled=!planet.future.length;
@@ -78,14 +78,14 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop){
     edge.material.color.setHex(problem?red:aqua);
     fill.material.color.setHex(problem?red:tool==='Water'?0x30dafa:erase?0x9dcc53:0xffba62);
     controls();
-    return problem?null:n;
+    return n;
   }
   function paintAt(x,y){
     const n=sample(x,y);
-    if(!n&&!brush.visible)return;
+    if(!n)return;
     const list=stroke.points??=[];
     const start=list.at(-1);
-    const {added,issue}=extend(planet,tool,list,n||brush.position.clone().normalize());
+    const {added,issue}=extend(planet,tool,list,n);
     problem=issue;message='';
     if(issue)edge.material.color.setHex(red);
     if(tool==='Fence'||tool==='Jetty'){
@@ -134,7 +134,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop){
     if(held){
       if(!ring.parent)overlay.add(ring);
     }else if(!shape){
-      const base=item.asset.source?item:planet.starter[item.asset.index];
+      const base=item.asset.line?item:pose(-1,item.asset);
       shape=new T.Mesh(geometryFor(planet.source,[base]),tint);
       shape.matrixAutoUpdate=false;
       overlay.add(shape,ring);
@@ -217,7 +217,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop){
     }
   }
   function turn(direction){
-    if(!draft&&(!selected||selected.asset.source))return;
+    if(!draft&&(!selected||selected.asset.line))return;
     const item=turnBy(draft||selected,direction*Math.PI/12);
     if(draft){draft=item;validate();redraw()}
     else if(planet.save(item))select(item);
@@ -239,7 +239,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop){
     }
     setRay(x,y);
     const item=planet.pick(ray);
-    if(!item||item.asset.source)return false;
+    if(!item||item.asset.line)return false;
     const rect=canvas.getBoundingClientRect();
     const anchor=world.localToWorld(item.point.clone()).project(camera);
     held={transaction:planet.grab(item),dx:rect.left+(anchor.x+1)*rect.width/2-x,
@@ -300,7 +300,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop){
   function replaceWorld(action){
     $('question').textContent=action+'?';
     const blank=action==='Clear World',starter=action==='Restore Starter World';
-    $('explain').textContent=(blank?'Remove every object, path and pond to leave a grassy planet.':
+    $('explain').textContent=(blank?'Remove every object, path and pond from this season.':
       starter?'Replace this layout with the original populated planet.':
       'Replace this layout with a new village, animals and woodland.')+' You can undo this change.';
     dialog.returnValue='cancel';

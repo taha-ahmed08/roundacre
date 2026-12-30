@@ -370,3 +370,68 @@ test('animal motion pauses at the authored pose, avoids fences and stays in habi
   assert.ok(safeArc(world,duck,sphere(3,0),clearance));
   assert.equal(safeArc(world,duck,sphere(12,0),clearance),null);
 });
+
+import {seasons} from '../src/seasons.js';
+import {animal} from '../src/life.js';
+import {generate} from '../src/generate.js';
+test('season starters and generated populations match four assigned species, with editable templates and isolated saves',()=>{
+  const saves={},colors=new Set();
+  for(const [name,theme] of Object.entries(seasons)){
+    world.configure(name);
+    colors.add(checksum(world.land.geometry));
+    const species=items=>new Set(items.map(i=>i.asset.name).filter(animal));
+    assert.equal(theme.animals.length,4);
+    assert.deepEqual(species(world.items),new Set(theme.animals));
+    assert.deepEqual(species(generate(world,534)),new Set(theme.animals));
+    for(const kind of theme.animals){
+      const item=world.starter.find(i=>i.asset.name===kind);
+      const grab=world.grab(item);grab.move({point:V(0,10),normal:V(0,1)});
+      grab.drop(false);
+      assert.ok(world.batch.geometry.attributes.position.array.every(Number.isFinite));
+    }
+    world.tick(1);world.tick(1.2);world.tick(2,true);
+    world.remove(world.items[0]);
+    saves[name]=JSON.stringify(serialize(world));
+    world.commit([],true);world.undo();
+    assert.equal(JSON.stringify(serialize(world)),saves[name]);
+  }
+  assert.equal(colors.size,4);
+  for(const name of Object.keys(seasons)){
+    world.configure(name);
+    assert.equal(world.history.length,0);
+    restore(world,JSON.parse(saves[name]));
+    assert.equal(JSON.stringify(serialize(world)),saves[name]);
+    assert.equal(world.items.length,world.starter.length-1);
+  }
+});
+
+test('custom animal, rotated prop and randomized season survive a different active world',()=>{
+  world.configure('Winter');
+  const herd=generate(world,2026);
+  world.commit(herd,false);
+  const fox=herd.find(i=>i.asset.name==='Arctic fox');
+  assert.ok(world.save(turnBy(fox,.6)));
+  const saved=JSON.parse(JSON.stringify(serialize(world)));
+  const expected=checksum(world.batch.geometry);
+  world.configure('Summer');
+  assert.ok(!world.save(fox));
+  world.configure('Winter');
+  restore(world,saved);
+  assert.equal(checksum(world.batch.geometry),expected);
+  assert.ok(world.items.find(i=>i.id===fox.id).asset.name==='Arctic fox');
+});
+
+test('drawing can resume around a trunk after a blocked sample',()=>{
+  world.configure('Spring');
+  const tree=moveTo(world.fresh(world.assets.find(a=>a.name==='Tree')),{point:V(0,0,10),normal:V(0,0,1)});
+  world.apply([tree],true);
+  for(const tool of ['Fence','Jetty','Draw path','Water']){
+    const list=[];
+    extend(world,tool,list,sphere(-24,0));
+    assert.ok(extend(world,tool,list,sphere(24,0)).issue);
+    const prefix=list.slice();
+    for(const n of [sphere(-20,25),sphere(20,25),sphere(24,0)])extend(world,tool,list,n);
+    assert.deepEqual(list.slice(0,prefix.length),prefix);
+    assert.ok(list.at(-1).distanceTo(sphere(24,0))<.01);
+  }
+});

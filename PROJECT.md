@@ -46,7 +46,7 @@ Run the following in a logged-in graphical session after building. Quit any runn
 
 On arm64 macOS 26.6.2, compilation and local signature verification passed. The native check confirmed primary-screen bounds, desktop ordering below icons, input flags before and after editing, WebGL 2 with no reported GL error, hidden browser UI, rendered center pixels and a stable frame count during pause. The launched wallpaper surface was visually inspected.
 
-Only the primary display is targeted. The app requests all Spaces, but full-screen apps, Show Desktop, Stage Manager and lock screens can obscure it. The app runs until quit and adjustments reset at relaunch. Distribution signing, notarization and login startup are outside M1.
+Only the primary display is targeted. The app requests all Spaces, but full-screen apps, Show Desktop, Stage Manager and lock screens can obscure it. The app runs until quit. M4 restores adjustments at relaunch. Distribution signing, notarization and login startup are outside M1.
 
 Manual checks still include Finder icon dragging, Dock interactions, edit gestures, switching Spaces, sleep/wake and display changes. CPU, GPU and battery impact have not been benchmarked. Other macOS versions and Intel builds are unverified.
 
@@ -66,14 +66,14 @@ Enter **Edit World…** from the macOS globe menu or **Edit world** in the brows
 | Turn | Use the curved arrows or **Q** / **R** for 15° steps around the object's up axis. |
 | Delete | Select an object and use **Delete** or Backspace. |
 | Undo or redo | Use the toolbar, **⌘Z** or **⇧⌘Z**. Ctrl shortcuts also work. |
-| World | Choose Restore Starter World, Clear World or Randomize World. Each requires confirmation and creates one undo step. Reset View affects only the camera. |
+| World | Open World Options for Restore Starter World, Clear World or Randomize World. Choose World changes season. Each requires confirmation and creates one undo step. Reset View affects only the camera. |
 | Exit | Escape dismisses the open panel or cancels a tool first. The Done checkmark exits directly and discards any unconfirmed preview. |
 
 ### Drag and world management
 
 A five CSS pixel threshold separates selection from movement. The press location determines which object to grab. The pointer keeps its initial offset from the surface anchor. During movement the editor updates the original vertex and normal ranges plus any animated attachment. A color ring and text show clearance. The original starter buffers remain immutable. Release commits the pose and recalculates contact shading.
 
-Clear World removes all scenery, paths and water, retaining the rolling grassy surface. Restore Starter World reinstates the approved populated scene exactly. **src/generate.js** creates a fresh layout on the original terrain and path network. It samples the sphere, positions cottages beside paths facing them, reserves water for aquatic details, and groups animals, trees and flowers. Randomization uses existing asset variations and footprint validation. Undo and redo retain the actual generated layout and terrain state.
+Clear World removes all scenery, paths and water, retaining the rolling grassy surface. Restore Starter World reinstates the active season’s populated scene. **src/generate.js** creates a fresh layout on the original terrain and path network. It samples the sphere, positions cottages beside paths facing them, reserves water for aquatic details, and groups animals, trees and flowers. Randomization uses existing asset variations and footprint validation. Undo and redo retain the actual generated layout and terrain state.
 
 ### Scene model and constraints
 
@@ -81,7 +81,7 @@ Clear World removes all scenery, paths and water, retaining the rolling grassy s
 - **src/editor.js** converts pointer coordinates relative to the WebGL canvas into rays. Visible triangle ranges resolve to owners. Terrain intersections supply actual mesh positions and interpolated normals in planet coordinates. Quaternion transport carries orientation across the poles without a longitude seam.
 - The static geometry remains batched. Placement previews use a separate temporary mesh. Confirmed edits update the batch, moving parts and contact shading. History retains up to 80 edits using shared object records. New edits clear the redo branch.
 - Placement follows continuous surface coordinates and checks terrain suitability. Clearance uses approximate circular footprints and multiple samples along fences. Ground cover can sit beneath scenery. Overhanging branches, roofs and sails can intersect, and broad rigid models may clip steep slopes. Large buildings may require clearing space first.
-- Changes stay in memory until the app quits or the page reloads. World replacement always starts with fresh terrain. Undo and redo retain the terrain edits of the previous layout.
+- M4 saves confirmed changes locally. World replacement always starts with fresh terrain. Undo and redo retain the terrain edits of the previous layout.
 
 ### Verification
 
@@ -103,14 +103,14 @@ Build and World share the same gold button treatment. Starter water highlights r
 
 - **Terrain → Water** paints a continuous channel. Join strokes or brush adjacent strips to widen a lake. **Erase water** locally restores land, including in existing ponds. Samples combine by signed distance with the original water field. All connected water uses the same spherical level and sand shader. The editor protects buildings, trees, fences and animals and clears small ground details during painting.
 - **Decorations → Fence** draws connected posts and rails. Follow a curve, return near the first post to close a loop, or start and finish near existing posts to snap. **src/fence.js** samples the terrain along the stroke. Water, occupied locations and retracing rails are blocked. Exit the brush, select a drawn run and choose Delete to remove it. Drawn runs are terrain-bound and edited by deleting and redrawing.
-- Each completed stroke is one history entry. Escape cancels a pending stroke. Invalid strokes revert on release. Brush widths and snapping tolerances are fixed in world units.
+- Each completed stroke is one history entry. Escape cancels a pending stroke. M4 keeps the valid part of a blocked stroke. Brush widths and snapping tolerances are fixed in world units.
 
 ### Terrain editing
 
 - **Water** is the only tool for adding water. Paint overlapping strokes to form a pond. The terrain reader still accepts earlier pond centers alongside brush strokes. Erasing or redrawing water preserves the original center records and supports undo and redo.
 - **Draw path** and **Erase path** paint signed distances directly on the terrain vertices. Drag connected strokes, including across face boundaries and poles. The eraser works on original and drawn paths. Pebbles are separate editable objects. Start a drag on the sky to orbit with a brush active. Escape cancels the current stroke or exits the tool.
-- Placement checks include animal habitat, shoreline proximity for jetties, and building clearance from water in both placement orders. Checks use approximate footprints. Paths avoid water and buildings. Terrain detail is limited by the original mesh resolution.
-- **src/world.js** includes the pond centers, path samples and base layout in history. Each finished brush stroke is one undo step. Restoring, clearing and randomizing reset terrain edits. Layouts and edits remain session-only.
+- Placement checks include animal habitat, boardwalk clearance, and building clearance from water in both placement orders. Checks use approximate footprints. Paths avoid water and buildings. Terrain detail is limited by the original mesh resolution.
+- **src/world.js** includes the pond centers, path samples and base layout in history. Each finished brush stroke is one undo step. Restoring, clearing and randomizing reset terrain edits. M4 adds independent local saves.
 
 ### M3 checks
 
@@ -130,7 +130,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M1 | Approved (v0.2.0) | macOS wallpaper integration and view controls |
 | M2 / M2.1 | Approved (v0.3.0) | Spherical editing, direct dragging and world management |
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
-| Later milestones | Unscheduled | Persistence and progression |
+| M4 | Awaiting approval | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
 
 ## M4 checkpoints
 
@@ -138,3 +138,19 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 2. **Rotation** — Orbit defaults to local yaw and screen tilt through both poles. Click ground or select an object and choose Set as Top for a new axis. Free restores trackball rotation and inertia. X, Y and Z lock screen axes. Drag vertically for X and horizontally for Y or Z. Shift + arrow keys step by 1°. Reset View restores the original axis.
 3. **Persistence** — Each season has separate layout and view records. Committed edits save immediately. View changes are debounced and flushed on exit. Browser saves use localStorage per origin (file URL support varies). The app atomically writes JSON under `~/Library/Application Support/Little Orbit`. The native check uses an isolated temporary directory. Saves reference deterministic template IDs and rebuild drawn geometry from control points. Undo history and unconfirmed previews stay in memory.
 4. **Wildlife** — Idle movement updates only animal vertex ranges at up to 20 Hz, paced by wallpaper power settings. Short local routes reserve space and test terrain, continuous fence rails, obstacles and other animals. Animals return to their authored locations on entering the editor. Reduced Motion disables roaming. Baked contact shading remains tied to the home point while cast shadows follow the animal.
+5. **Seasons** — World → Choose World loads a separate editable layout and view. World → World Options restores, clears or randomizes only that season. Summer opens first. The original source buffers remain unchanged. Summer keeps the village, terrain, lighting and vegetation, replaces two cows with horses and removes hens to satisfy the four-species limit.
+
+| Season | Animals | Appearance |
+| --- | --- | --- |
+| Spring | Rabbit, butterfly, chick, bee | Fresh grass, pink blossoms, drifting petals |
+| Summer | Cow, sheep, duck, horse | Original meadow, orchards and duck ponds |
+| Autumn | Fox, squirrel, hedgehog, owl | Gold and orange foliage, pumpkins and fallen leaves |
+| Winter | Reindeer, polar bear, penguin, Arctic fox | Snow, frosted foliage and ice over editable water |
+
+**src/seasons.js** configures palettes, wildlife, decorations and particles. **src/wildlife.js** generates the extra templates. **src/life.js** handles animation and route checks. **src/orbit.js**, **src/drawing.js** and **src/saves.js** handle view rotation, brush sampling and serialization. Keep template ordering and terrain grid resolution stable or migrate versioned saves. Switching seasons resets the undo stack. Browser and app saves are separate. Storage failures show a warning in the editor.
+
+### M4 verification
+
+- 20 Node tests passed, including blocked strokes and resumed drawing, connected docks, rotation at poles, animal habitat and enclosure checks, four-species inventories and generated populations, and terrain and randomized layout round trips.
+- Browser checks covered seasonal appearance and animal thumbnails in all four worlds, clearing Autumn, drawing a channel with a two-run dock, reloading, restoring the starter and switching back to Summer.
+- The arm64 app passed signature verification and the native check. The check clears an isolated Winter world, saves an axis lock, reloads WebKit from disk, verifies the active season and rotation mode, returns to Summer and checks click-through, pixels and paused frames. This exercises renderer reload within the host. Full OS logout, power consumption and long-running animation have not been measured.
