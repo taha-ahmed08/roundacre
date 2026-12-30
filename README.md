@@ -1,5 +1,7 @@
 # [RoundAcre](https://github.com/taha-ahmed08/roundacre)
 
+> **Private repository** — Sign in to GitHub with an account that has access to RoundAcre. GitHub may show a 404 for the guides, images and downloads if you’re signed out or lack access.
+
 RoundAcre is a miniature 3D farm planet available as a macOS live wallpaper and an offline browser prototype.
 
 ![RoundAcre walkthrough from the globe menu to editing a Summer world and switching to Winter](docs/tour.gif)

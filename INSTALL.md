@@ -1,5 +1,7 @@
 # Install RoundAcre 1.0.1
 
+> **Private repository** — Sign in to GitHub with an account that has access to RoundAcre. GitHub may show a 404 for the guides, images and downloads if you’re signed out or lack access.
+
 Requires an Apple Silicon Mac running macOS 13 or newer. No server, account, network connection or developer tools are needed.
 
 ## How to Edit Your World
@@ -18,6 +20,8 @@ Drag the background to rotate. Choose **Build** to place a tree, then press **Es
 Use **World → Choose World** to switch seasons. Click the **checkmark** to return to your wallpaper.
 
 ## Installation
+
+Get the [v1.0.1 installer and checksums](https://github.com/taha-ahmed08/roundacre/releases/tag/v1.0.1).
 
 1. Quit any running copy from the globe menu. If upgrading from the earlier name, move only the old app bundle from Applications to Trash. Keep the data folder below.
 2. Open the DMG and drag **RoundAcre** onto **Applications**. For the ZIP, extract it and move the app to Applications. Replace the old app when updating.

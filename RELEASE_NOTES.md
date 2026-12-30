@@ -1,8 +1,10 @@
 # RoundAcre 1.0.1 for Apple Silicon
 
+> **Private repository** — Sign in to GitHub with an account that has access to RoundAcre. GitHub may show a 404 for the guides, images and downloads if you’re signed out or lack access.
+
 RoundAcre v1.0.1 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
 
-![A short tour of RoundAcre on macOS](https://raw.githubusercontent.com/taha-ahmed08/roundacre/v1.0.1/docs/tour.gif)
+![A short tour of RoundAcre on macOS](docs/tour.gif)
 
 ## How to Edit Your World
 
@@ -11,9 +13,9 @@ The editor opens automatically on first launch. When you finish, a one-time hint
 - **Globe menu** — Click the globe at the top right of the menu bar and choose **Edit World**.
 - **Spotlight** — While RoundAcre is running, press **⌘ Space**, type **RoundAcre** and press **Return**.
 
-![RoundAcre globe and Edit World menu item highlighted](https://raw.githubusercontent.com/taha-ahmed08/roundacre/v1.0.1/docs/menu.png)
+![RoundAcre globe and Edit World menu item highlighted](docs/menu.png)
 
-![Editor toolbar with Build, season selection, settings and Done marked](https://raw.githubusercontent.com/taha-ahmed08/roundacre/v1.0.1/docs/controls.png)
+![Editor toolbar with Build, season selection, settings and Done marked](docs/controls.png)
 
 Drag the background to rotate. Choose **Build** to place a tree, then press **Esc** and drag the tree to move it. Under **Build → Terrain**, choose **Draw path** and drag across grass. Release to finish.
 
@@ -32,4 +34,4 @@ A miniature farm planet for your desktop. Spin it, build a village or watch the 
 
 World edits now wait for disk confirmation before switching seasons or quitting. RoundAcre can recover the previous seasonal save automatically. Contextual hints explain placement, rotation and drawing.
 
-See [installation instructions](https://github.com/taha-ahmed08/roundacre/blob/v1.0.1/INSTALL.md) for setup and updates. Full-screen apps and Mission Control can temporarily obscure the wallpaper. The macOS wallpaper option requires a readable static desktop image. Each additional display uses an additional renderer.
+See [installation instructions](INSTALL.md) for setup and updates. Full-screen apps and Mission Control can temporarily obscure the wallpaper. The macOS wallpaper option requires a readable static desktop image. Each additional display uses an additional renderer.
