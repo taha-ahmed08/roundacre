@@ -586,3 +586,57 @@ test('seeded homesteads and villages retain all four species and editable lanes'
     assert.deepEqual(serialize(world),saved);
   }
 });
+
+import {worldWriter,loadSeason,readImport} from '../src/saves.js';
+test('write acknowledgement, edits during a write and retry after disk failure',async()=>{
+  let value=1;
+  const attempts=[],errors=[];
+  const writer=worldWriter(()=>value,v=>new Promise((resolve,reject)=>attempts.push({v,resolve,reject})),e=>errors.push(e));
+  const first=writer.change();
+  assert.ok(writer.dirty());
+  value=2;writer.change();
+  attempts[0].resolve(true);
+  await Promise.resolve();
+  assert.equal(attempts[1].v,2);
+  assert.ok(writer.dirty());
+  attempts[1].reject(Error('disk full'));
+  assert.equal(await first,false);
+  assert.equal(errors.length,1);
+  assert.ok(writer.dirty());
+  const retry=writer.flush();
+  assert.equal(attempts[2].v,2);
+  attempts[2].resolve(true);
+  assert.equal(await retry,true);
+  assert.equal(writer.dirty(),false);
+});
+test('recover only valid backups for the affected season',()=>{
+  const planet=new Planet(new T.Group());
+  for(const key of ['Spring','Summer','Autumn','Winter']){
+    planet.configure(key);
+    const original=JSON.stringify(serialize(planet));
+    const files={[key+'-backup']:original};
+    for(const primary of [undefined,'{','{}','null']){
+      files[key]=primary;
+      const result=loadSeason(planet,key,files,()=>{});
+      assert.deepEqual(result,{value:original,recovered:true});
+      assert.equal(JSON.stringify(serialize(planet)),original);
+    }
+    files[key]=original;
+    assert.equal(loadSeason(planet,key,files,assert.fail).recovered,false);
+    assert.equal(loadSeason(planet,key,{[key]:'{',[key+'-backup']:'{}'},()=>{}).value,null);
+  }
+});
+test('oversized imports fail before reading or constructing geometry',async()=>{
+  await assert.rejects(readImport({size:17*1024*1024,text:assert.fail}),/16 MiB/);
+  const planet=new Planet(new T.Group()),before=serialize(planet);
+  for(const extra of [
+    {items:Array(10001).fill(0)},
+    {ponds:[{points:Array(8193).fill([1,0,0]),erase:false}]},
+    {items:[[1,'Jetty',Array.from({length:300},(_,i)=>[i%2?1:-1,0,0])]]},
+    {items:Array(9999).fill(planet.starter.findIndex(i=>i.asset.vertices>210))}
+  ]){
+    assert.throws(()=>restore(planet,{...before,...extra},true),/complexity/);
+    assert.deepEqual(serialize(planet),before);
+    assert.equal(planet.history.length,0);
+  }
+});

@@ -168,9 +168,9 @@ export function inventory(planet,choose,replace,switchSeason){
     if(page==='options'){
       for(const label of ['Restore Starter World','Clear World','Randomize World'])add(label,()=>{close();replace(label)});
     }else for(const [name,theme] of Object.entries(seasons)){
-      add(name,()=>{
+      add(name,async()=>{
         close();
-        if(theme!==planet.theme){switchSeason(name);populate()}
+        if(theme!==planet.theme&&await switchSeason(name))populate();
       },theme===planet.theme);
     }
   }

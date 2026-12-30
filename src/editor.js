@@ -40,7 +40,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     select(null);
     if(asset){repeat=true;begin(planet.fresh(asset))}
     else if(name){tool=name;document.body.classList.add('placing');controls()}
-  },replaceWorld,name=>{switchSeason(name);select(null)});
+  },replaceWorld,name=>{select(null);return switchSeason(name)});
 
   const drawing=()=>['Water','Erase water','Fence','Jetty'].includes(tool);
   let rails=null;
@@ -54,10 +54,10 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     $('context').hidden=(!selected&&!surface)||!!draft;
     $('undo').disabled=!planet.history.length;
     $('redo').disabled=!planet.future.length;
-    $('cancel').hidden=!!held;
+    $('cancel').hidden=!!held||(!tool&&!draft);
     const hint=$('hint');
-    const text=message||problem||(tool?tool+' · Drag to draw':
-      draft?draft.asset.name+(held?' · Release to place':' · Click to place'):'');
+    const text=message||problem||(tool?tool+(stroke?' · Release to finish · Esc cancels':' · Drag to draw · Esc exits'):
+      draft?draft.asset.name+(held?' · Release to place · Esc reverts':' · Click to place · Esc exits'):surface?'Set as Top changes the orbit axis':selected&&!selected.asset.line?'Drag to move · Q / R to rotate':'');
     hint.hidden=!text;
     hint.dataset.tone=problem?'bad':hovering?'good':'';
     if($('feedback').textContent!==text)$('feedback').textContent=text;

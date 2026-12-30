@@ -28,6 +28,7 @@ export function serialize(planet){
 export function restore(planet,data,importing=false){
   if(!data||data.version!==1)throw Error('Unsupported world save');
   if(typeof data.blank!=='boolean'||!Number.isSafeInteger(data.next)||data.next<0)throw Error('Invalid world');
+  if(importing)checkBudget(planet,data);
   const unit=(a,size=3)=>Array.isArray(a)&&a.length===size&&a.every(Number.isFinite)&&Math.abs(Math.hypot(...a)-1)<.001;
   for(const p of data.ponds){
     if(p.points?(!p.points.length||!p.points.every(n=>unit(n))||typeof p.erase!=='boolean'):!unit(p))throw Error('Invalid shoreline');
@@ -56,6 +57,7 @@ export function restore(planet,data,importing=false){
   if(new Set(items.map(i=>i.id)).size!==items.length||items.some(i=>!Number.isSafeInteger(i.id)||i.id<0||i.id>=data.next))
     throw Error('Invalid object IDs');
   if(importing){
+    if(items.reduce((sum,i)=>sum+i.asset.vertices,0)>2000000)throw Error("World exceeds import complexity limits");
     planet.next=Math.max(data.next,planet.next);
     planet.commit(items,data.blank,terrain);
     return;
@@ -94,4 +96,66 @@ export function readView(view,report){
     &&view.scale>=.55&&view.scale<=3.2)return view;
   if(view!=null)report(new Error('Invalid framing, using default view'));
   return {cx:.5,cy:.5,scale:1,orientation:[0,0,0,1],top:[0,1,0],mode:'Orbit'};
+}
+
+// Only external imports have budgets. Existing local worlds remain readable.
+export async function readImport(file){
+  if(file.size>16*1024*1024)throw Error('World exceeds 16 MiB');
+  return JSON.parse(await file.text());
+}
+function checkBudget(planet,data){
+  const reject=()=>{throw Error('World exceeds import complexity limits')};
+  if(!Array.isArray(data.items)||!Array.isArray(data.ponds)||data.items.length>10000)reject();
+  let water=0,vertices=0,samples=0;
+  for(const p of data.ponds){
+    water+=p.points?.length??1;
+    if(water>8192)reject();
+  }
+  for(const row of data.items){
+    if(typeof row==='number')vertices+=planet.starter[row]?.asset.vertices??0;
+    else if(Array.isArray(row)&&typeof row[1]==='string'){
+      const line=row[2];
+      if(!Array.isArray(line)||line.length>20000)reject();
+      for(let i=0;i<line.length;i++){
+        const n=line[i];
+        if(!Array.isArray(n)||n.length!==3||!n.every(Number.isFinite))reject();
+        samples+=i?Math.max(1,Math.ceil(vector(n).distanceTo(vector(line[i-1]))*40)):1;
+        if(samples>20000)reject();
+      }
+    }else if(Array.isArray(row)&&Number.isInteger(row[1]))vertices+=planet.assets[row[1]]?.vertices??0;
+    if(vertices>2000000)reject();
+  }
+}
+
+// Serialize writes. An older acknowledgement cannot clear a later edit.
+export function worldWriter(snapshot,write,report){
+  let revision=0,confirmed=0,pending;
+  const dirty=()=>revision!==confirmed;
+  async function drain(){
+    try{
+      while(dirty()){
+        const version=revision;
+        if(!await write(snapshot()))throw Error('World write failed');
+        confirmed=version;
+      }
+      return true;
+    }catch(error){report(error);return false}
+  }
+  function flush(){
+    if(!dirty())return true;
+    return pending??=drain().finally(()=>{pending=null});
+  }
+  return {dirty,flush,change(){revision++;return flush()}};
+}
+
+export function loadSeason(planet,key,files,report){
+  for(const name of [key,key+'-backup']){
+    const value=files[name];
+    if(value==null)continue;
+    try{
+      restore(planet,JSON.parse(value));
+      return {value,recovered:name!==key};
+    }catch(error){report(error)}
+  }
+  return {value:null,recovered:false};
 }

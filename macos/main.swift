@@ -9,7 +9,7 @@ final class OrbitWindow: NSWindow {
     override var canBecomeMain: Bool { editing }
 }
 
-final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKUIDelegate {
+final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKUIDelegate {
     let window = OrbitWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
     let web = WKWebView()
     let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -48,7 +48,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     func layoutScreens() {
         guard let primary = targetScreen else { return }
         let id = identifier(primary)
-        let others = NSScreen.screens.filter { display == "all" && identifier($0) != id }
+        var others = NSScreen.screens.filter { display == "all" && identifier($0) != id }
+        if profiling && display == "all" && others.isEmpty { others = [primary] }
         for (key,w) in mirrors where !others.contains(where:{identifier($0)==key}) {
             mirrors[key] = nil
             pendingRecords[key] = nil
@@ -71,6 +72,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             let w = OrbitWindow(contentRect:screen.frame,styleMask:.borderless,backing:.buffered,defer:false)
             let v = WKWebView()
             mirrors[key] = w
+            if profiling && key == id { w.setFrameOrigin(NSPoint(x:primary.frame.midX,y:primary.frame.minY)) }
             pendingRecords[key] = [:]
             w.isReleasedWhenClosed = false
             w.collectionBehavior = window.collectionBehavior
@@ -113,7 +115,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard ready else { return .terminateNow }
-        web.evaluateJavaScript("orbit.flush()") { _,_ in sender.reply(toApplicationShouldTerminate: true) }
+        web.callAsyncJavaScript("return await orbit.flush()", arguments: [:], in: nil, in: .page) { result in
+            let ok = (try? result.get() as? Bool) == true
+            if !ok && !self.worldMode { self.startWorld() }
+            sender.reply(toApplicationShouldTerminate: ok)
+        }
         return .terminateLater
     }
 
@@ -170,6 +176,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         for name in ["exportWorld","desktopImage","login"] { web.configuration.userContentController.add(self, name: name) }
         web.configuration.userContentController.add(self, name: "finish")
         web.configuration.userContentController.add(self, name: "save")
+        web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "worldSave")
         installSaves()
         web.underPageBackgroundColor = .black
         resize()
@@ -233,8 +240,47 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         web.evaluateJavaScript("orbit.login(\(active),'\(hint)')")
     }
 
+    private var rejectedTestNavigation = false
+    private let page = Bundle.main.url(forResource:"wallpaper",withExtension:"html")!
+    private let seasons = ["Spring","Summer","Autumn","Winter"]
+    func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let allowed = action.targetFrame?.isMainFrame == true && action.request.url == page
+        if testing && !allowed && action.request.url?.lastPathComponent == "blocked.html" {
+            rejectedTestNavigation = true
+        }
+        decisionHandler(allowed ? .allow : .cancel)
+    }
+    func authorized(_ message: WKScriptMessage) -> Bool {
+        message.frameInfo.isMainFrame && message.frameInfo.request.url == page
+    }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?,String?) -> Void) {
+        guard authorized(message), message.webView === web, message.name == "worldSave",
+              let body = message.body as? [String:Any], let key = body["key"] as? String,
+              seasons.contains(key), let value = body["value"] as? String else {
+            replyHandler(nil,"Invalid world request"); return
+        }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            // The renderer provides the last successfully restored or acknowledged
+            // record. Never promote a damaged primary over its good backup.
+            if let previous = body["previous"] as? String {
+                try Data(previous.utf8).write(to: directory.appendingPathComponent(key+"-backup.json"), options:.atomic)
+            }
+            try Data(value.utf8).write(to: directory.appendingPathComponent(key+".json"), options:.atomic)
+            broadcast(key,value)
+            replyHandler(true,nil)
+        } catch { replyHandler(nil,"Could not write world") }
+    }
+    func broadcast(_ key:String,_ value:String) {
+        for (id,w) in mirrors {
+            if pendingRecords[id] != nil { pendingRecords[id]?[key] = value }
+            else if let v = w.contentView as? WKWebView { send(v,key,value) }
+        }
+    }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame else { return }
+        guard authorized(message) else { return }
         if message.name == "desktopImage" { desktopImage(message.webView ?? web); return }
         guard message.webView === web else { return }
         if message.name == "login", worldMode {
@@ -244,7 +290,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         if message.name == "exportWorld", worldMode, let data = message.body as? String { exportWorld(data); return }
         if message.name == "finish" { if worldMode { wallpaper() }; return }
         guard let body = message.body as? [String:String], let key = body["key"],
-              let value = body["value"], key.range(of: "^[A-Za-z-]+$", options: .regularExpression) != nil else { return }
+              let value = body["value"], ["settings","display","active","image"].contains(key) || seasons.contains(where: { key == "view-"+$0 }) else { return }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data(value.utf8).write(to: directory.appendingPathComponent(key + ".json"), options: .atomic)
@@ -252,10 +298,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                 display = choice
                 layoutScreens()
             } else {
-                for (id,w) in mirrors {
-                    if pendingRecords[id] != nil { pendingRecords[id]?[key] = value }
-                    else if let v = w.contentView as? WKWebView { send(v,key,value) }
-                }
+                broadcast(key,value)
             }
         } catch { web.evaluateJavaScript("orbit.saveError()") }
     }
@@ -292,10 +335,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     var lastPower: (Bool, Bool)?
     @objc func power() {
         guard ready else { return }
-        let stop = asleep || locked || !window.isVisible || !window.isOnActiveSpace || !window.occlusionState.contains(.visible)
+        let stop = !profiling && (asleep || locked || !window.isVisible || !window.isOnActiveSpace || !window.occlusionState.contains(.visible))
         let eco = ProcessInfo.processInfo.isLowPowerModeEnabled
         for (id,w) in mirrors where pendingRecords[id] == nil {
-            let suspended = asleep || locked || !w.isOnActiveSpace || !w.occlusionState.contains(.visible)
+            let suspended = !profiling && (asleep || locked || !w.isOnActiveSpace || !w.occlusionState.contains(.visible))
             if let state = w.powerState, state == (suspended,eco) { continue }
             w.powerState = (suspended,eco)
             (w.contentView as? WKWebView)?.evaluateJavaScript("orbit.power(\(suspended),\(eco))")
@@ -341,13 +384,19 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
     }
     func profile(_ step: Int = 0) {
-        let names = ["Wallpaper", "Editor", "Eco"]
+        let names = ["Wallpaper", "Editor", "Eco", NSScreen.screens.count > 1 ? "AllDisplays" : "SimulatedMirror"]
         if step == names.count {
             try? FileManager.default.removeItem(at: directory)
             exit(0)
         }
         if step == 1 { startWorld() }
         if step == 2 { wallpaper(); web.evaluateJavaScript("orbit.power(false,true)") }
+        // One connected screen uses a partially offset second window so both WebViews stay visible.
+        if step == 3 {
+            web.evaluateJavaScript("orbit.power(false,false)")
+            display = "all"
+            layoutScreens()
+        }
         DispatchQueue.main.asyncAfter(deadline: .now()+1.5) {
             self.web.evaluateJavaScript("""
             window.gaps=[];window.prev=0;
@@ -369,7 +418,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
     var restoringTestWorld = false
     func checkSeasonReload() {
-        // Exercise the real UI and the on-disk bridge using an isolated test save.
+        // A directory at the destination forces an actual atomic write failure.
+        let url = directory.appendingPathComponent("Winter.json")
+        try! FileManager.default.createDirectory(at:url,withIntermediateDirectories:true)
         web.evaluateJavaScript("""
         (()=>{
           const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
@@ -385,19 +436,34 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         """) { _,error in
             guard error == nil else { print("Season switch failed"); exit(1) }
             DispatchQueue.main.asyncAfter(deadline: .now()+0.45) {
-                let url = self.directory.appendingPathComponent("Winter.json")
-                guard let data = try? Data(contentsOf: url),
-                      let save = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
-                      save["blank"] as? Bool == true else { print("Season write failed"); exit(1) }
-                self.restoringTestWorld = true
-                self.wallpaper()
-                // Isolated fixtures should never prevent a healthy season loading.
-                try? Data("{".utf8).write(to: self.directory.appendingPathComponent("Summer.json"))
-                try? Data("{}".utf8).write(to: self.directory.appendingPathComponent("view-Summer.json"))
-                self.installSaves()
-                self.ready = false
-                self.web.reload()
+                self.web.callAsyncJavaScript("return !(await orbit.flush()) && !document.querySelector('#save-error').hidden",
+                                             arguments:[:],in:nil,in:.page) { result in
+                    guard (try? result.get() as? Bool) == true else { print("Write failure missed"); exit(1) }
+                    try! FileManager.default.removeItem(at:url)
+                    self.checkRetry(url)
+                }
             }
+        }
+    }
+    func checkRetry(_ url:URL) {
+        web.callAsyncJavaScript("""
+            if(!await orbit.flush() || !JSON.parse(orbitFiles.Winter).blank)return false;
+            document.querySelector('#undo').click();
+            return await orbit.flush() && !JSON.parse(orbitFiles.Winter).blank;
+            """, arguments:[:],in:nil,in:.page) { result in
+            let backup = self.directory.appendingPathComponent("Winter-backup.json")
+            guard (try? result.get() as? Bool) == true,
+                  let data = try? Data(contentsOf:backup),
+                  let save = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+                  save["blank"] as? Bool == true else { print("Retry or backup failed",result); exit(1) }
+            self.restoringTestWorld = true
+            self.wallpaper()
+            try! Data("{".utf8).write(to:url)
+            try! Data("{".utf8).write(to:self.directory.appendingPathComponent("Summer.json"))
+            try! Data("{}".utf8).write(to:self.directory.appendingPathComponent("view-Summer.json"))
+            self.installSaves()
+            self.ready = false
+            self.web.reload()
         }
     }
     func check() {
@@ -410,6 +476,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         precondition(worldMode && window.canBecomeKey && !window.ignoresMouseEvents && window.level == .normal)
         if !restoringTestWorld { checkSeasonReload(); return }
         DispatchQueue.main.asyncAfter(deadline: .now()+1) {
+            let winter = self.directory.appendingPathComponent("Winter.json")
+            guard let data = try? Data(contentsOf:winter),
+                  let save = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+                  save["blank"] as? Bool == true else { print("Recovery failed"); exit(1) }
+            print("Write failure, retry, backup rotation and automatic recovery passed")
             self.web.evaluateJavaScript("""
             (()=>{const c=document.querySelector('#planet'), gl=c.getContext('webgl2');
             if(document.querySelector('#rotation').value!=='Z')return null;
@@ -552,8 +623,16 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
     }
     func finishChecks(){
-        try? FileManager.default.removeItem(at: directory)
-        exit(0)
+        let other = page.deletingLastPathComponent().appendingPathComponent("blocked.html")
+        web.load(URLRequest(url:other))
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.5) {
+            guard self.rejectedTestNavigation, self.web.url == self.page else {
+                print("Navigation restriction failed"); exit(1)
+            }
+            print("Unapproved local navigation rejected")
+            try? FileManager.default.removeItem(at: self.directory)
+            exit(0)
+        }
     }
     func checkLifecycle(_ step: Int = 0) {
         if step == 3 {

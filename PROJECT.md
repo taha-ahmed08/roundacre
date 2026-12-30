@@ -41,14 +41,14 @@ Follow the [README](README.md) to build and launch. Choose **Edit World → Sett
 Run the following in a logged-in graphical session after building. Quit any running copy first. The test briefly enters edit mode and exits automatically.
 
 ```sh
-"build/RoundAcre.app/Contents/MacOS/RoundAcre" --check
+"build/apps.noindex/RoundAcre.app/Contents/MacOS/RoundAcre" --check
 ```
 
 On arm64 macOS 26.6.2, compilation and local signature verification passed. The native check confirmed primary-screen bounds, desktop ordering below icons, input flags before and after editing, WebGL 2 with no reported GL error, hidden browser UI, rendered center pixels and a stable frame count during pause. The launched wallpaper surface was visually inspected.
 
 M1 originally targeted the primary display. See M7.1 for display selection. The app requests all Spaces, but full-screen apps, Show Desktop, Stage Manager and lock screens can obscure it. The app runs until quit. M4 restores adjustments at relaunch. Distribution signing, notarization and login startup are outside M1.
 
-Manual checks still include Finder icon dragging, Dock interactions, edit gestures, switching Spaces, sleep/wake and display changes. CPU, GPU and battery impact have not been benchmarked. Other macOS versions and Intel builds are unverified.
+See M7 and M8 for subsequent manual checks and performance measurements. The release targets Apple Silicon only. Other macOS versions remain unverified.
 
 ## Spherical world editing
 
@@ -195,11 +195,11 @@ Manual rotation moved from the toolbar into Settings → Rotation. Automatic rot
 
 Terrain shading caches the affected vertices for each immutable contact patch in a weak map. Rebuilding a batch copies untouched geometry and rotates existing normals for moved props. Static lighting and camera parameters no longer need recalculation on every idle frame. A cleared scene with only Space overlays can animate without redrawing WebGL. Low Power Mode keeps the 12 fps idle target and slower background updates. AppKit suppresses duplicate power events and suspends the renderer when hidden, fully occluded, off the active Space, asleep or in an inactive session. Partial coverage may still render.
 
-Malformed settings fall back per field. Invalid framing returns to the default view. Unreadable world JSON or invalid layout records leave the affected season on its starter with a warning. This cannot reconstruct lost edits. The next confirmed edit saves the replacement. Import validation happens before replacement, with Undo available on success.
+Malformed settings fall back per field. Invalid framing returns to the default view. The M8 native build tries the previous seasonal save for unreadable or invalid layouts. Without a usable copy, the affected season falls back to its starter. The next confirmed edit saves the replacement. Import validation happens before replacement, with Undo available on success.
 
 ### Measurements
 
-Apple M5 Pro, two displays, default Summer, native WebKit, same profile harness on v0.6.0 and M7. Run `"build/RoundAcre.app/Contents/MacOS/RoundAcre" --profile` for frame statistics in three isolated five-second samples after warmup. Editor means open without gestures. Eco requests Low Power Mode pacing through the bridge. The harness leaves system power settings unchanged.
+Apple M5 Pro, two displays, default Summer, native WebKit, same profile harness on v0.6.0 and M7. Run `"build/apps.noindex/RoundAcre.app/Contents/MacOS/RoundAcre" --profile` for frame statistics in isolated five-second samples after warmup. M8 adds a fourth display sample. Editor means open without gestures. Eco requests Low Power Mode pacing through the bridge. The harness leaves system power settings unchanged.
 
 | Mode | CPU % of one core | Footprint MiB | Device GPU % | Process energy rate mW | Frame gap p95 ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -234,10 +234,37 @@ The offline app bundles the renderer and RoundAcre.icns. Regenerate the icon fro
 
 After `npm ci`, run `bash macos/package.sh` on macOS. The ignored dist directory contains a drag-to-Applications DMG, ZIP, SHA256SUMS, installation guide and release notes. Only publish after approval. For distribution set SIGN_IDENTITY to a Developer ID Application identity and NOTARY_PROFILE to a notarytool Keychain profile before packaging. Verify stapled artifacts and test a downloaded copy on a clean Mac before uploading.
 
-All 29 automated tests passed. The local arm64 preview passed signature and archive checks, DMG mounting, installation into Applications, Spotlight indexing, launch, quit and restart. The installed app passed the native wallpaper and editor check including click-through, multi-display sync and save recovery. Existing data survived installation and restart with only an orientation change. No valid signing identity was available, so this preview is ad hoc and unnotarized. Login registration and an actual login cycle remain unverified. The existing login preference was left unchanged.
+All 29 automated tests passed. The local arm64 preview passed signature and archive checks, DMG mounting, installation into Applications, Spotlight indexing, launch, quit and restart. The installed app passed the native wallpaper and editor check including click-through, multi-display sync and save recovery. Existing data survived installation and restart with only an orientation change. No valid signing identity was available, so this preview is ad hoc and unnotarized. The user subsequently confirmed Launch at Login after restart. The service registration implementation and preference are unchanged.
 
 ### RoundAcre rebrand
 
 The [RoundAcre repository](https://github.com/taha-ahmed08/roundacre) retains the existing history, branches and tags. The approved Homestead SVG supplies all ten macOS icon variants. Keep `local.littleorbit.wallpaper`, the existing Application Support path, browser prefix `littleOrbit.v1.` and SMAppService registration for upgrade compatibility.
 
-The RoundAcre 1.0.0 arm64 DMG passed verification. The installed app passed the native check and appeared once in Applications via Spotlight. All 29 automated tests passed. Ten existing JSON records were checked after launch, allowing for live orientation updates. Actual login startup remains unverified. M8 awaits final approval before merge, tagging and publication.
+The RoundAcre 1.0.0 arm64 DMG passed verification. The installed app passed the native check and appeared once in Applications via Spotlight. All 29 automated tests passed. Ten existing JSON records were checked after launch, allowing for live orientation updates. M8 awaits final approval before merge, tagging and publication.
+
+### M8 final readiness review
+
+- The editor serializes seasonal world writes and waits for WebKit replies after atomic disk writes. Each acknowledgement covers only the revision it saved. A failure keeps later edits pending, displays a warning in the editor and blocks world switching and normal quit until a successful retry. Export remains available. A crash or forced quit can still lose unsaved edits. Framing and preferences continue to use the existing separate files.
+- The previous validated seasonal JSON is written to `<season>-backup.json` before replacing the primary. A missing or invalid primary triggers validation of that backup, automatic repair and a notice. Only the editor writes. Replicas receive confirmed layouts. Browser storage is unchanged.
+- Navigation and native messages require the bundled wallpaper page in the main frame. World import checks file size before reading, then checks object and water counts, projected structure subdivisions and model vertices before committing. See INSTALL.md for thresholds. Local saves remain exempt from import budgets.
+- Existing hints now explain release, Escape, object rotation and Set as Top in context. No panels were added. Launch at Login was manually verified after restart by the user.
+- Development and staging apps live under `build/apps.noindex/` to keep Spotlight focused on the installed copy. The previous build was preserved. The release remains ad hoc signed pending Developer ID credentials and notarization.
+
+#### Verification and profiling
+
+32 Node tests passed. Native `--check` forced a failed atomic write in isolated storage, retried the pending edit, confirmed backup rotation, corrupted the primary and verified automatic repair after reload. It also exercised menu and editor controls, rendering, click-through, power recovery and rejection of an unrelated local navigation. The Node suite covers delayed acknowledgements, failure and retry, seasonal fallback, import budgets and normal import/export with undo.
+
+The final profile uses the same four five-second Summer samples on both revisions with a 1.5 second warmup. The baseline used the pre-change renderer with the extended profiling harness. Low Power requests renderer pacing without changing system settings. Only one physical screen was connected, so the fourth sample uses a second partially offset wallpaper WebView on the same screen. Frame gaps describe the primary renderer. Device GPU samples include unrelated workloads. CPU and physical footprint sum the host and newly launched WebKit processes. Energy is the process counter delta per second, not a battery-life estimate.
+
+Each cell shows the baseline → range across two final runs. CPU is a percentage of one core and GPU is device-wide. The test host used a 1512 × 982 point Retina screen. Process sampling used proc_pid_rusage v6 deltas and eight IORegistry GPU readings per mode.
+
+| Mode | CPU % | Footprint MiB | GPU % | Energy mW | Frame gap p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wallpaper | 24.0 → 20.5–22.4 | 553 → 543–545 | 34.8 → 38.0–38.4 | 143.7 → 103.6–126.4 | 34 → 35–50 |
+| Editor | 22.5 → 21.7–21.9 | 557 → 549–573 | 25 → 24.5–25 | 87.8 → 72.6–84.8 | 50 → 34–50 |
+| Low Power pacing | 14.3 → 11.7–11.8 | 557 → 548–549 | 16.1 → 16–17.2 | 59.2 → 60.1–66.0 | 84 → 84–85 |
+| Simulated second renderer | 37.0 → 36.0–40.9 | 937 → 938–946 | 35 → 31–35.6 | 348.8 → 274.4–295.8 | 34 → 34 |
+
+Animal updates reuse transform objects and compute wing motion once per animal. Star glints skip unchanged 8-bit opacity values. Non-space backgrounds release the unused star bitmap (about 22.7 MiB of RGBA pixels at 3024 × 1964). The Space profile excludes this last saving. Canvas margins, shadows, pixel density and animation pacing remain unchanged. Wallpaper frame counts stayed at 157–158 per sample despite variable tail latency. Two renderers remain expensive. These short runs cannot establish sustained battery savings.
+
+Reinstalled from the verified DMG and checked the installed bundle against its contents. Launch, normal quit and restart passed. All ten prior JSON records matched allowing for live orientation. Spotlight returned only /Applications/RoundAcre.app. Outstanding checks include physical multi-display profiling, hot-plug and primary reassignment, sustained battery use and downloaded installation on a clean Mac.

@@ -31,7 +31,12 @@ export function spaceLayer(layer,p,stars,start){
   if(p.twinkle&&intensity){
     for(const [x,y] of stars.slice(0,24)){
       const star=add('glint',x+'px',y+'px'),phase=rand(0,6.28),rate=rand(.42,1.12);
-      updates.push(t=>{star.style.opacity=intensity*.62*(.5+.5*Math.sin(t*rate+phase))**4});
+      // Avoid invalidating styles when the displayed alpha is unchanged.
+      let previous=-1;
+      updates.push(t=>{
+        const alpha=Math.round(255*intensity*.62*(.5+.5*Math.sin(t*rate+phase))**4);
+        if(alpha!==previous)star.style.opacity=(previous=alpha)/255;
+      });
     }
   }
   if(p.shooting&&p.density&&intensity){

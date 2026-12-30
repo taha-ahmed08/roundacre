@@ -7,10 +7,10 @@ if [[ -n "${NOTARY_PROFILE:-}" && -z "${SIGN_IDENTITY:-}" ]]; then
   exit 1
 fi
 bash macos/build.sh
-app="build/RoundAcre.app"
+app="build/apps.noindex/RoundAcre.app"
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
 base="RoundAcre-$version-arm64"
-stage=$(mktemp -d "$PWD/build/installer.XXXXXX")
+stage=$(mktemp -d "$PWD/build/apps.noindex/installer.XXXXXX")
 out="$PWD/dist"
 mkdir -p "$out"
 notarize(){

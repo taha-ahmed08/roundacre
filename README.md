@@ -8,12 +8,12 @@ For the Apple Silicon 1.0 preview, follow the [installation guide](INSTALL.md). 
 
 ### Building from source
 
-Open **build/RoundAcre.app** if already built. From a fresh checkout, use macOS 13 or later with Xcode Command Line Tools, Node.js and npm. Run from the repository root.
+Open **build/apps.noindex/RoundAcre.app** if already built. From a fresh checkout, use macOS 13 or later with Xcode Command Line Tools, Node.js and npm. Run from the repository root.
 
 ```sh
 npm ci
 bash macos/build.sh
-open "build/RoundAcre.app"
+open "build/apps.noindex/RoundAcre.app"
 ```
 
 Open the globe menu and choose **Edit World → Settings → Desktop** to change the wallpaper framing. Drag to rotate, Shift-drag to reposition, and scroll to adjust size. Click Done to restore click-through mode. Settings also includes backgrounds, lighting, weather, motion and local world import/export. Quit through the globe menu to reveal your existing wallpaper.

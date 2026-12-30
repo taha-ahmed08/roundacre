@@ -3,7 +3,7 @@ import {precipitation} from './weather.js';
 import {spaceLayer,effects} from './space.js';
 import {readSettings,settings,darkness} from './settings.js';
 import {random,V,pi,glow} from './models.js';
-import {storage,serialize,restore,readView} from './saves.js';
+import {storage,serialize,restore,readView,worldWriter,loadSeason} from './saves.js';
 import {Orbit} from './orbit.js';
 import {seasons} from './seasons.js';
 import {Planet} from './world.js';
@@ -83,7 +83,7 @@ function position(x,y){
   cx=T.MathUtils.clamp(x,0,1);cy=T.MathUtils.clamp(y,0,1);
   canvas.style.left=cx*100+'%';canvas.style.top=cy*100+'%';
 }
-let desktopView=null,saveTimer,dirty=false;
+let desktopView=null,saveTimer,previousWorld=null;
 function saveError(error){
   console.warn('RoundAcre storage',error);
   $('#save-error').textContent='Local save unavailable';
@@ -98,11 +98,30 @@ const p=readSettings(store.read('settings'),recoveryError);
 let dusk=darkness(p.lighting),environmentTime=0,desktopPhoto='';
 const savedSeason=store.read('active');
 let season=typeof savedSeason==="string"&&Object.hasOwn(seasons,savedSeason)?savedSeason:'Summer';
-function saveWorld(){
-  if(dirty&&store.write(season,serialize(planet)))dirty=false;
-  return !dirty;
+const writer=worldWriter(()=>serialize(planet),async data=>{
+  const value=JSON.stringify(data),key=season;
+  const ok=await window.webkit.messageHandlers.worldSave.postMessage({key,value,previous:previousWorld});
+  if(ok!==true)return false;
+  if(previousWorld)window.orbitFiles[key+'-backup']=previousWorld;
+  window.orbitFiles[key]=previousWorld=value;
+  if($('#save-error').dataset.pending){
+    $('#save-error').hidden=true;delete $('#save-error').dataset.pending;
+  }
+  return true;
+},error=>{
+  saveError(error);
+  $('#save-error').dataset.pending='yes';
+  $('#save-error').textContent='World unsaved · Check disk space and permissions, then retry switching or quitting';
+});
+let browserDirty=false;
+function saveBrowser(){
+  if(browserDirty&&store.write(season,serialize(planet)))browserDirty=false;
+  return !browserDirty;
 }
-planet.onChange=()=>{dirty=true;saveWorld()};
+planet.onChange=()=>{
+  if(WALLPAPER)return writer.change();
+  browserDirty=true;saveBrowser();
+};
 let frames={},screenID=window.orbitScreen,defaultFrame;
 function framing(){
   const f=frames[screenID];
@@ -118,13 +137,25 @@ function saveView(){
     orientation:target.toArray(),top:orbit.top.toArray(),mode:orbit.mode});
 }
 function flush(){
-  return saveWorld()&&saveView();
+  if(!WALLPAPER)return saveBrowser()&&saveView();
+  const saved=writer.flush();
+  return saved===true?saveView():saved.then(ok=>ok&&saveView());
 }
 function scheduleView(){
   clearTimeout(saveTimer);saveTimer=setTimeout(saveView,350);
 }
 function loadWorld(){
   planet.configure(season);
+  if(WALLPAPER){
+    const result=loadSeason(planet,season,window.orbitFiles,recoveryError);
+    previousWorld=result.value;
+    if(result.recovered){
+      $('#save-error').hidden=false;
+      $('#save-error').textContent='Recovered '+season+' from backup';
+      if(!window.replica)writer.change();
+    }
+    loadView();return;
+  }
   const data=store.read(season);
   if(data){
     try{restore(planet,data)}catch(error){recoveryError(error)}
@@ -150,12 +181,21 @@ function selectFrame(id){
   if(!desktopView||prefs.adjusting){position(f.cx,f.cy);targetZoom=zoom=f.scale}
   prefs.sync();redraw();
 }
-function switchSeason(name){
-  if(!flush())return;
+let switching=false;
+async function switchSeason(name){
+  if(switching)return false;
+  const saved=flush();
+  if(saved!==true){
+    switching=true;
+    const ok=await saved;
+    switching=false;
+    if(!ok||writer.dirty())return false;
+    edit.clear();
+  }
   season=name;
   loadWorld();
   store.write('active',season);
-  changed=true;wake();
+  changed=true;wake();return true;
 }
 loadWorld();
 const edit=editor(planet,world,camera,canvas,()=>{changed=true;wake()},()=>{
@@ -179,8 +219,8 @@ function updateSettings(id){
     sky();
     if(WALLPAPER&&p.background==='macOS wallpaper')window.webkit.messageHandlers.desktopImage.postMessage(null);
   }
-  if(['density','defaults'].includes(id))resize();
-  else if(id in effects||id==='background'||id==='brightness')refreshSpace();
+  if(['density','defaults','background'].includes(id))resize();
+  else if(id in effects||id==='brightness')refreshSpace();
   autoSpeed=p.auto?({Slow:1,Normal:3,Fast:6})[p.speed]:0;
   autoLast=null;
   redraw();
@@ -294,7 +334,13 @@ if(WALLPAPER){
 }
 function resize(){
   const w=innerWidth,h=innerHeight,dpr=Math.min(2.5,Math.max(1.5,devicePixelRatio));
-  night(w,h,dpr);refreshSpace();
+  // Free the Retina-size backing store while the star field is hidden.
+  if(p.background==='Space')night(w,h,dpr);
+  else {
+    const canvas=$('#stars');
+    canvas.width=canvas.height=0;stars.length=0;
+  }
+  refreshSpace();
   radius=Math.min(w*(w<h ? .252 : .122),h*.241);
   const side=Math.max(w,h);
   // Only the transparent part of the screen occupied by the scene needs WebGL.

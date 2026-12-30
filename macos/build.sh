@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-app="build/RoundAcre.app"
+app="build/apps.noindex/RoundAcre.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 node build.mjs --wallpaper
 cp build/wallpaper.html "$app/Contents/Resources/"

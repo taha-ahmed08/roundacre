@@ -1,5 +1,5 @@
 import {effects} from './space.js';
-import {serialize,restore} from './saves.js';
+import {serialize,restore,readImport} from './saves.js';
 
 export const defaults={background:'Space',color:'#172742',end:'#563f69',density:100,brightness:100,
   shooting:true,twinkle:true,planets:false,nebula:false,
@@ -121,7 +121,7 @@ export function settings(p,store,planet,api){
     }
   });
   file('Import…','.json,application/json',async f=>{
-    const data=JSON.parse(await f.text());
+    const data=await readImport(f);
     if(data.season!==api.season())throw Error('Choose the matching season first.');
     restore(planet,data.world,true);api.imported();$('notice').textContent='Imported';
   });

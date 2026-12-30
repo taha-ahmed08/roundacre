@@ -47,6 +47,7 @@ export function gait(u,heading,length,duration){
 
 export function life(planet,clearance){
   const actors=[],v=V(),frame=new Matrix4();
+  const n=V(),axis=V(),rotation=new Quaternion(),turn=new Quaternion();
   const reservations=new Map();
   planet.obstacles=planet.items.filter(i=>!['Flower','Grass','Pebble','Ripple','Fallen leaves'].includes(i.asset.name));
   for(const item of planet.obstacles){
@@ -87,7 +88,8 @@ export function life(planet,clearance){
     for(const actor of actors){
       const {item,style,rate,phase,home,orient,local,offset}=actor;
       if(!stop&&!actor.trip&&elapsed>=actor.wait)plan(actor);
-      const t=elapsed*rate+phase,n=home.clone();
+      const t=elapsed*rate+phase;
+      n.copy(home);
       let yaw=0,walk=0,dist=0,travel=0;
       if(actor.trip){
         const {start,duration,end,heading}=actor.trip;
@@ -108,19 +110,20 @@ export function life(planet,clearance){
         style==='swim'?.028*breath:.045*beat*beat*walk;
       const base=item.point.length();
       const radius=dist?base+(height(n,waterDistance(n,planet.blank,planet.terrain.ponds))-base)*Math.min(1,dist*10):base;
-      const rotation=new Quaternion().setFromUnitVectors(home,n).multiply(orient)
-        .multiply(new Quaternion().setFromAxisAngle(V(0,1),yaw));
+      rotation.setFromUnitVectors(home,n).multiply(orient)
+        .multiply(turn.setFromAxisAngle(axis.set(0,1,0),yaw));
       const sway=stop?0:style==='waddle'?.14*beat*walk:style==='swim'?.055*breath:.032*walk*beat;
-      rotation.multiply(new Quaternion().setFromAxisAngle(V(0,0,1),sway));
+      rotation.multiply(turn.setFromAxisAngle(axis.set(0,0,1),sway));
       frame.makeRotationFromQuaternion(rotation).setPosition(n.multiplyScalar(radius+lift));
       const graze=!stop&&['graze','peck'].includes(style)?Math.max(0,Math.sin(t))**4*(1-walk):0;
+      const flap=flying&&!stop?Math.sin(t*5)*(style==='fly'?dist:.46):0;
       for(let j=0;j<local.length;j+=3){
         v.fromArray(local,j);
         const {x,y,z}=v;
         v.y+=.014*y*breath;
         if(y>.35&&z>.3)v.y-=graze*Math.min(.24,(z-.3)*.36);
         if(y<.4&&!flying&&style!=='swim')v.z+=walk*beat*Math.sign(x*z)*(.4-y)*.32;
-        if(flying&&Math.abs(x)>.18&&!stop)v.y+=(Math.abs(x)-.18)*Math.sin(t*5)*(style==='fly'?dist:.46);
+        if(flap&&Math.abs(x)>.18)v.y+=(Math.abs(x)-.18)*flap;
         v.applyMatrix4(frame).toArray(position.array,offset*3+j);
       }
       position.addUpdateRange(offset*3,local.length);
