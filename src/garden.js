@@ -4,6 +4,7 @@ import {surface,shade,shore,trail,lakes,paths} from './terrain.js';
 export function garden(m,taken,claim){
   const free=(n,r)=>taken.every(p=>n.distanceToSquared(p.n)*100>(p.r+r)**2);
   function plant(n,s,kind){
+    m.start(({fir:'Pine',cherry:'Cherry tree',apple:'Apple tree',leaf:'Tree'})[kind],n,s*(kind==='fir'?.79:.99));
     claim(n,s*(kind==='fir'?.79:.99));shade(n,1.82*s,.74);
     m.group(surface(n,rnd(0,6.28),s),()=>{
       m.tube(0x905432,0,.743,0,.229,.131,1.776,8);
@@ -45,6 +46,7 @@ export function garden(m,taken,claim){
     if(n.z<-.36&&free(n,1.39*s)&&shore(n)>.62&&trail(n)>1)plant(n,s,pick(['fir','fir','apple','leaf','leaf','cherry']));
   }
   function rock(n,size){
+    m.start('Rock',n,size*.85);
     shade(n,size*1.65,.6);
     m.group(surface(n,rnd(0,6),size),()=>{
       const c=pick([0xaaa699,0x919696,0xb9aa93,0x777f84]);
@@ -58,6 +60,7 @@ export function garden(m,taken,claim){
     claim(n,s);
     if(i<121||shore(n)<.5)rock(n,s);
     else {
+      m.start('Shrub',n,s);
       shade(n,s*1.94,.48);
       m.group(surface(n,rnd(0,6),s),()=>{
         m.ball(0x54a448,0,.535,0,1.06,1,.98,1);
@@ -74,6 +77,7 @@ export function garden(m,taken,claim){
       if(trail(n)>.35&&free(n,.23)&&rnd()>.53){
         if(j%3===0)rock(n,rnd(.24,.44));
         else m.group(surface(n,rnd(0,6)),()=>{
+          m.start('Reeds',n,.24);
           for(let i=0;i<6;i++){
             const h=rnd(.4,.98),x=rnd(-.26,.26),z=rnd(-.173,.173);
             m.tube(i%2?0x679534:0x9fb535,x,h/2-.08,z,.055,.013,h,5,0,0,rnd(-.28,.28));
@@ -84,8 +88,10 @@ export function garden(m,taken,claim){
       n=near(rnd(-lake.w,lake.w),rnd(-lake.h,lake.h));
       const s=shore(n);
       if(s<-.78){
+        m.start('Ripple',n,.09);
         m.group(surface(n,-.3,1,.027),()=>m.ball(0xb7fffa,0,0,0,rnd(.114,.31),.023,.043));
       }else if(s<-.23&&j%2===0){
+        m.start('Lily pad',n,.23);
         m.group(surface(n,rnd(0,6),1,.015),()=>{
           m.tube(0x499f54,0,0,0,.245,.242,.053,10);
           if(j%4)m.ball(0xffafa4,0,.087,0,.13,.124,.135);
@@ -97,11 +103,13 @@ export function garden(m,taken,claim){
     const n=path[i],east=V().crossVectors(n,path[i+1]||path[i-1]).normalize();
     n.addScaledVector(east,rnd(-.038,.038)).normalize();
     if(shore(n)<.34)continue;
+    m.start('Pebble',n,.08);
     m.group(surface(n,rnd(0,pi),rnd(.36,1),.02),()=>{
       m.ball(pick([0xffdc93,0xffebaf,0xda995b]),0,0,0,.146,.041,.105);
     });
   }
   function daisy(n,c,s){
+    m.start('Flower',n,.16*s);
     m.group(surface(n,rnd(0,6),s),()=>{
       m.tube(0x4e922e,0,.162,0,.036,.031,.36,5);
       m.ball(0x398140,.067,.152,0,.119,.053,.07,0,0,.58);
@@ -126,6 +134,7 @@ export function garden(m,taken,claim){
   for(let i=0;i<1500;i++){
     const n=point();
     if(trail(n)<.12||shore(n)<.32)continue;
+    m.start('Grass',n,.09);
     m.group(surface(n,rnd(0,pi),rnd(.47,1.14)),()=>{
       const c=pick([0x73a932,0x70a831,0xe4e864,0x97c934,0x589d38]);
       for(const j of [-1,0,1])m.tube(c,j*.084,.083,0,.069,0,j?.214:.33,4,0,0,-j*.47);

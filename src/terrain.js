@@ -50,13 +50,13 @@ export function height(n,s=shore(n)){
   for(const [p,a] of hills)h+=a*max(0,1-n.distanceToSquared(p)*4.8)**2;
   return sea+.055*smooth(s,0,.10)+(h-sea-.055)*smooth(s,.075,.68);
 }
-// Ambient shade is baked onto the surface once during construction.
-const patches=[];
+// Each starter asset owns the shade samples it generated.
+export const patches=[];
 export function shade(n,radius,strength=.6){
   patches.push({n,r2:radius*radius*.01,strength});
 }
 export function ground(){
-  const rand=random(91), pos=[],colors=[],ids=[],params=[];
+  const rand=random(91), pos=[],colors=[],ids=[],params=[],grain=[],directions=[];
   // Six spherified faces share identical boundary positions.
   const count=78, c=new T.Color(),lightGrass=new T.Color(0xbedb52),darkGrass=new T.Color(0x55b951);
   for(let f=0;f<6;f++){
@@ -68,16 +68,13 @@ export function ground(){
       const side=f<3?1:-1;
       const n=[V(side,a*side,b),V(b,side,a*side),V(a*side,b,side)][f%3].normalize();
       const {x,y,z}=n,s=shore(n),h=height(n,s),d=trail(n);
-      pos.push(x*h,y*h,z*h);
+      pos.push(x*h,y*h,z*h);directions.push(n);
       const tint=.51+.19*sin(9*x+3*z)*cos(12*y-5*x)+.15*cos(18*z+6*y)+.12*sin(18*x-13*y+9*z)+rand(-.065,.065);
-      let ao=1;
-      for(const p of patches){
-        const dist=n.distanceToSquared(p.n);
-        if(dist<p.r2)ao*=1-p.strength*(1-dist/p.r2)**1.55;
-      }
+
       c.copy(darkGrass).lerp(lightGrass,tint);
       colors.push(c.r,c.g,c.b);
-      params.push(d,s,max(.22,ao)*rand(.955,1.045));
+      grain.push(rand(.955,1.045));
+      params.push(d,s,1);
       if(i<count&&j<count){
         const k=id+count+1;
         if(rand()>.5)ids.push(id,id+1,k,k,id+1,k+1);
@@ -123,6 +120,19 @@ export function ground(){
   };
   const mesh=new T.Mesh(geo,mat);
   mesh.receiveShadow=mesh.castShadow=true;
+  mesh.reShade=samples=>{
+    const {position,land}=geo.attributes;
+    for(let i=0;i<position.count;i++){
+      const n=directions[i];
+      let ao=1;
+      for(const p of samples){
+        const dist=n.distanceToSquared(p.n);
+        if(dist<p.r2)ao*=1-p.strength*(1-dist/p.r2)**1.55;
+      }
+      land.setZ(i,max(.22,ao)*grain[i]);
+    }
+    land.needsUpdate=true;
+  };
   return mesh;
 }
 export function surface(n,yaw=0,size=1,offset=0){

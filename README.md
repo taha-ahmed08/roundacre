@@ -12,13 +12,22 @@ bash macos/build.sh
 open "build/Little Orbit.app"
 ```
 
-Choose **Edit Planet…** from the globe in the menu bar. Drag to rotate, Shift-drag to reposition, and scroll to adjust size. Press **Esc** to restore click-through wallpaper mode. The menu also offers **Reset View**, **Pause Animation**, and **Quit Little Orbit**. Quitting reveals your existing wallpaper.
+Open the globe menu and choose **Adjust Desktop…** to change the wallpaper framing. Drag to rotate, Shift-drag to reposition, and scroll to adjust size. Press **Esc** to restore click-through mode. Choose **Edit World…** to edit individual objects. Quit through the globe menu to reveal your existing wallpaper.
 
-The local build targets the primary display and keeps adjustments for this session. See [PROJECT.md](PROJECT.md) for limitations and test instructions.
+The local build targets the primary display and keeps adjustments for this session. Run `node --test tests/world.test.js` for the spherical editing tests. See [PROJECT.md](PROJECT.md) for limitations and test instructions.
 
 ## Browser launch
 
 Download or clone the repository and open **index.html** in Safari or Chrome with WebGL 2 enabled. The file runs offline on its own. No server or installation is required.
+
+## Edit the planet
+
+Choose **Edit World…** on macOS or **Edit world** in the browser. Drag anywhere to orbit and scroll to zoom. Click a prop to select it.
+
+- Use **Move**, **Duplicate**, or **+ Place**. Point at the planet and click to confirm a green preview. Red means the location is occupied.
+- Use **Q** and **R** to turn the selection or preview in 15° steps. Use **Delete** to remove a selected object.
+- **Undo** and **Redo** step through edits. **Restore** brings back the starter world and can itself be undone.
+- **Esc** cancels a preview. **Done** leaves the editor. Changes last until you quit or reload.
 
 ## Browser features
 
@@ -31,4 +40,4 @@ Download or clone the repository and open **index.html** in Safari or Chrome wit
 
 With Node.js and npm installed, run `npm ci` followed by `npm run build`. This regenerates `index.html`.
 
-See [PROJECT.md](PROJECT.md) for the approved design, architecture, and roadmap.
+Run `node --test tests/world.test.js` for the spherical editing tests. See [PROJECT.md](PROJECT.md) for the approved design, architecture, and roadmap.

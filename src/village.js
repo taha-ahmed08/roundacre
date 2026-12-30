@@ -4,7 +4,7 @@ import {shade,surface,height} from './terrain.js';
 const oak=0x88432d,wood=0x64372b,cream=0xffedc4,gold=0xffbd47,slate=0x817670;
 const glass=new T.Color(1.53,.72,.125);
 const red=[0xe4482e,0xd23b26,0xf35c30,0xe54b29,0xf7683f],blue=[0x42748a,0x4e91a0,0x3c636e,0x417987];
-export function village(m,world,animate,claim){
+export function village(m,claim){
   function windowPane(x,y,z,angle,shutters){
     m.group(transform(x,y,z,0,angle),()=>{
       m.box(wood,0,0,0,.72,.85,.095);
@@ -29,6 +29,7 @@ export function village(m,world,animate,claim){
   }
   function house(lon,lat,yaw,size,palette=red){
     const n=sphere(lon,lat),frame=surface(n,yaw,size,-.034);
+    m.start('Cottage',n,2.3*size);
     shade(n,3.56*size,.88);claim(n,size*2.57);
     m.group(frame,()=>{
       const wall=palette===red?0xffebbd:0xffd78c;
@@ -72,7 +73,7 @@ export function village(m,world,animate,claim){
       m.box(0xde6d41,.99,5.062,-.9,.94,.17,.9);
       m.box(0x452d30,.99,5.153,-.9,.62,.03,.59);
     });
-    const soot=new T.Group();soot.applyMatrix4(frame);world.add(soot);
+    const soot=new T.Group();soot.applyMatrix4(frame);
     for(let j=0;j<4;j++){
       const model=new Model();
       model.ball(0xfff7f0,0,0,0,.32,.275,.302,1);
@@ -81,13 +82,15 @@ export function village(m,world,animate,claim){
       const puff=model.mesh(new T.MeshLambertMaterial({flatShading:true,vertexColors:true,transparent:true,depthWrite:false}));
       puff.castShadow=puff.receiveShadow=false;
       soot.add(puff);
-      animate.push(t=>{
+    }
+    m.animate(soot,(node,t)=>{
+      node.children.forEach((puff,j)=>{
         const f=(t*.182+j*.25+size*.133)%1;
         puff.position.set(.99+f*f*1.12+.105*Math.sin(8*f),5.15+f*2.73,-.9+Math.sin(f*7)*.18);
         puff.material.opacity=.82*(1-T.MathUtils.smoothstep(f,.45,1));
         puff.scale.setScalar(.05+Math.pow(f,.62)*1.45);
       });
-    }
+    });
   }
   house(-12,43,-.19,1.02);
   house(49,-27,-1.63,.79);
@@ -97,6 +100,7 @@ export function village(m,world,animate,claim){
   house(130,-27,1.04,.85,blue);
   function windmill(lon,lat,yaw,size){
     const n=sphere(lon,lat),frame=surface(n,yaw,size);
+    m.start('Windmill',n,1.66*size);
     claim(n,1.66*size);shade(n,2.52*size,.92);
     m.group(frame,()=>{
       m.tube(cream,0,1.76,0,1.52,1,4.1,12);
@@ -119,14 +123,15 @@ export function village(m,world,animate,claim){
     rotor.ball(gold,0,0,.24,.21,.21,.13,1);
     const mount=new T.Group(),sails=rotor.mesh();
     mount.applyMatrix4(frame.multiply(transform(0,3.41,1.93)));
-    mount.add(sails);world.add(mount);
-    animate.push(t=>{sails.rotation.z=.67-t*.24});
+    mount.add(sails);
+    m.animate(mount,(node,t)=>{node.children[0].rotation.z=.67-t*.24});
   }
   windmill(61,29,-1.22,.87);
   windmill(-167,-17,-.38,.83);
 
   function fence(points,count){
     const curve=new T.CatmullRomCurve3(points.map(p=>sphere(...p)));
+    m.start('Fence',curve.getPointAt(.5).normalize(),.23);
     let last;
     for(const n of curve.getSpacedPoints(count)){
       n.normalize();
@@ -152,6 +157,7 @@ export function village(m,world,animate,claim){
   fence([[79,-41],[93,-44],[104,-36]],4);
   // A short plank jetty tangent to the pond at its midpoint.
   const dock=sphere(-39,-13);
+  m.start('Jetty',dock,.89);
   m.group(surface(dock,1.02,1,.19),()=>{
     for(let j=0;j<8;j++)m.box(j%3?0xcb874d:0xebac61,0,0,(j-3.5)*.246,rnd(.86,.93),.114,.221,0,rnd(-.03,.03));
     for(const j of [-1,1])for(const k of [-1,1])m.tube(oak,.4*j,-.05,.68*k,.087,.081,.62,7);

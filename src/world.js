@@ -1,0 +1,178 @@
+import * as T from 'three';
+import {Model,V,paint} from './models.js';
+import {height,ground,patches} from './terrain.js';
+import {village} from './village.js';
+import {farm} from './animals.js';
+import {garden} from './garden.js';
+
+// Keep a range for each prop in the original polygon buffers. Idle rendering
+// still costs a single draw for all static props, independent of object count.
+class Catalog extends Model {
+  assets=[];
+  start(name,normal,radius){
+    this.close();
+    const origin=normal.clone().multiplyScalar(height(normal));
+    this.current={index:this.assets.length,name,origin,radius,up:normal.clone(),vertex:this.positions.length/3,
+      first:this.indices.length,shadeStart:patches.length};
+    this.assets.push(this.current);
+  }
+  animate(node,tick){Object.assign(this.current,{node,tick})}
+  close(){
+    const a=this.current;
+    if(!a)return;
+    a.vertices=this.positions.length/3-a.vertex;
+    a.count=this.indices.length-a.first;
+    a.shadows=patches.slice(a.shadeStart);
+  }
+}
+
+const detail=new Set(['Grass','Pebble','Ripple','Flower']);
+function pose(id,asset,point=asset.origin,orientation=new T.Quaternion()){
+  const matrix=new T.Matrix4().makeRotationFromQuaternion(orientation);
+  matrix.setPosition(point.clone().sub(asset.origin.clone().applyQuaternion(orientation)));
+  const up=asset.up.clone().applyQuaternion(orientation);
+  const shadows=point===asset.origin&&asset.name!=='Fence'?asset.shadows:asset.shadows.map(p=>({...p,n:p.n.clone().multiplyScalar(height(p.n)).applyMatrix4(matrix).normalize()}));
+  const centers=[point];
+  if(asset.name==='Fence'){
+    centers.length=0;
+    for(const {n} of shadows){
+      const next=n.clone().multiplyScalar(height(n));
+      if(centers.length)centers.push(centers.at(-1).clone().lerp(next,.5));
+      centers.push(next);
+    }
+  }
+  return {id,asset,point,orientation,matrix,up,shadows,centers};
+}
+
+// Transport the current tangent frame between hit normals. There is no
+// longitude reference to collapse at a pole or wrap at the date line.
+export function moveTo(item,{point,normal}){
+  const turn=new T.Quaternion().setFromUnitVectors(item.up,normal);
+  return pose(item.id,item.asset,point,turn.multiply(item.orientation).normalize());
+}
+export function turnBy(item,radians){
+  const turn=new T.Quaternion().setFromAxisAngle(item.up,radians);
+  return pose(item.id,item.asset,item.point,turn.multiply(item.orientation).normalize());
+}
+export function collision(candidate,items){
+  const a=candidate.asset;
+  // In-place turns preserve circular footprints, even for closely spaced
+  // objects in the authored starter scene. Fences sweep an arc and must recheck.
+  const prior=items.find(i=>i.id===candidate.id);
+  if(prior?.point===candidate.point&&a.name!=='Fence')return null;
+  for(const other of items){
+    if(other.id===candidate.id)continue;
+    const b=other.asset;
+    // Ground cover may grow beneath larger scenery. Prevent stacking copies.
+    if(detail.has(b.name)&&a.name!==b.name)continue;
+    if(detail.has(a.name)&&a.name!==b.name&&b.name!=='Cottage'&&b.name!=='Windmill')continue;
+    const limit=(a.radius+b.radius)**2;
+    for(const p of candidate.centers)for(const q of other.centers)
+      if(p.distanceToSquared(q)<limit)return other;
+  }
+  return null;
+}
+
+function copyPart(src,a,offset,positions,colors,indices,first,matrix){
+  const start=a.vertex*3,end=start+a.vertices*3;
+  colors.set(src.attributes.color.array.subarray(start,end),offset*3);
+  const v=V();
+  for(let j=0;j<a.vertices;j++){
+    v.fromBufferAttribute(src.attributes.position,a.vertex+j).applyMatrix4(matrix).toArray(positions,3*(offset+j));
+  }
+  for(let j=0;j<a.count;j++)indices[first+j]=src.index.array[a.first+j]+offset-a.vertex;
+}
+
+export function geometryFor(source,items){
+  let nv=0,ni=0;
+  for(const {asset} of items){nv+=asset.vertices;ni+=asset.count}
+  const positions=new Float32Array(nv*3), colors=new Float32Array(nv*3), indices=new Uint32Array(ni);
+  let vertex=0,index=0;
+  for(const item of items){
+    copyPart(source,item.asset,vertex,positions,colors,indices,index,item.matrix);
+    vertex+=item.asset.vertices;index+=item.asset.count;
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.BufferAttribute(positions,3));
+  g.setAttribute('color',new T.BufferAttribute(colors,3));
+  g.setIndex(new T.BufferAttribute(indices,1));g.computeVertexNormals();
+  return g;
+}
+
+export class Planet {
+  history=[]; future=[]; animated=new T.Group(); ends=[];
+  constructor(world){
+    patches.length=0;
+    const models=new Catalog(),taken=[],claim=(n,r)=>taken.push({n,r});
+    village(models,claim);farm(models,claim);garden(models,taken,claim);models.close();
+    this.source=models.mesh().geometry;
+    this.assets=models.assets;
+    this.starter=this.assets.map((a,i)=>pose(i,a));
+    this.next=this.starter.length;
+    this.land=ground();
+    this.batch=new T.Mesh(this.source,paint);
+    this.batch.castShadow=this.batch.receiveShadow=true;
+    world.add(this.land,this.batch,this.animated);
+    this.apply(this.starter);
+  }
+  fresh(asset){return pose(this.next++,asset)}
+  duplicate(item){return pose(this.next++,item.asset,item.point,item.orientation)}
+  apply(items){
+    this.items=items;
+    if(this.batch.geometry!==this.source)this.batch.geometry.dispose();
+    this.batch.geometry=items===this.starter?this.source:geometryFor(this.source,items);
+    this.animated.clear();
+    this.ends=[];
+    let end=0;
+    for(const item of items){
+      end+=item.asset.count;
+      this.ends.push(end);
+      if(item.asset.node){
+        const node=item.asset.node.clone();
+        node.applyMatrix4(item.matrix);
+        node.userData.owner=item;
+        this.animated.add(node);
+      }
+    }
+    this.land.reShade(items.flatMap(item=>item.shadows));
+  }
+  tick(t){
+    for(const node of this.animated.children)node.userData.owner.asset.tick(node,t);
+  }
+  commit(items){
+    this.history.push(this.items);
+    if(this.history.length>80)this.history.shift();
+    this.future.length=0;
+    this.apply(items);
+  }
+  save(candidate){
+    if(collision(candidate,this.items))return false;
+    const idx=this.items.findIndex(item=>item.id===candidate.id);
+    const items=this.items.slice();
+    items[idx<0?items.length:idx]=candidate;
+    this.commit(items);
+    return true;
+  }
+  remove(item){this.commit(this.items.filter(i=>i.id!==item.id))}
+  undo(){
+    if(this.history.length){this.future.push(this.items);this.apply(this.history.pop())}
+  }
+  redo(){
+    if(this.future.length){this.history.push(this.items);this.apply(this.future.pop())}
+  }
+  // Raycaster returns world points but interpolated normals in geometry space.
+  terrainHit(ray){
+    const hit=ray.intersectObject(this.land,false)[0];
+    if(!hit)return null;
+    const point=this.land.worldToLocal(hit.point);
+    const normal=hit.normal.clone().normalize();
+    if(normal.dot(point)<0)normal.negate();
+    return {point,normal,distance:hit.distance};
+  }
+  pick(ray){
+    const hit=ray.intersectObjects([this.batch,this.animated],true)[0];
+    if(!hit||hit.distance>(this.terrainHit(ray)?.distance??Infinity)+.001)return null;
+    if(hit.object===this.batch)return this.items[this.ends.findIndex(end=>hit.faceIndex*3<end)];
+    return hit.object.parent.userData.owner;
+  }
+}

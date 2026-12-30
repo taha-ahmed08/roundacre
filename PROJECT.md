@@ -27,7 +27,7 @@ The wallpaper must reuse the approved M0 scene and lighting, hide browser contro
 
 ### Build and controls
 
-Follow the [README](README.md) to build and launch. The globe menu opens **Edit Planet…**. Drag to rotate, Shift-drag to move the center, and scroll or use +/− to resize. Press **0** to restore the original composition. Escape or switching to another app ends editing. While editing, the primary display is temporarily covered by a normal interactive window.
+Follow the [README](README.md) to build and launch. The globe menu opens **Adjust Desktop…** (called **Edit Planet…** in M1). Drag to rotate, Shift-drag to move the center, and scroll or use +/− to resize. Press **0** to restore the original composition. Escape or switching to another app ends editing. While editing, the primary display is temporarily covered by a normal interactive window.
 
 ### Implementation
 
@@ -50,12 +50,50 @@ Only the primary display is targeted. The app requests all Spaces, but full-scre
 
 Manual checks still include Finder icon dragging, Dock interactions, edit gestures, switching Spaces, sleep/wake and display changes. CPU, GPU and battery impact have not been benchmarked. Other macOS versions and Intel builds are unverified.
 
+## M2 spherical world editing
+
+### User controls
+
+Enter **Edit World…** from the macOS globe menu or **Edit world** in the browser. Normal wallpaper mode remains click-through and hides all controls. **Adjust Desktop…** handles Shift-drag and wallpaper scale. World editing temporarily centers the globe with its own zoom. Returning to the wallpaper restores its position and scale and retains the current rotation.
+
+| Intent | Action |
+| --- | --- |
+| Select | Click a visible object. Gold marks the selection. Click bare terrain to clear. |
+| Orbit safely | Drag anywhere on the scene, even across a selected object or during placement. Scroll to zoom. |
+| Place | Choose an existing type from **+ Place**. Point at the globe and click to confirm a green preview. Red identifies a conflicting footprint. |
+| Move or duplicate | Select the action or press **M** or **D**. The original stays in place until confirmation. |
+| Turn | Use the curved arrows or **Q** / **R** for 15° steps around the object's up axis. |
+| Delete | Select an object and use **Delete** or Backspace. |
+| Undo or redo | Use the toolbar, **⌘Z** or **⇧⌘Z**. Ctrl shortcuts also work. |
+| Restore | Return to the original planet in one undoable step. Reset View affects the camera only. |
+| Exit | Escape cancels a preview first. Done exits directly and discards any unconfirmed preview. |
+
+### Scene model and constraints
+
+- **src/world.js** records the vertex and index ranges of 2,218 starter objects in 20 categories. Each has a stable ID, an anchor, a quaternion, a footprint and optional animation and shade samples. Cottages include their chimneys, windmills include their sails, and each fence run moves as one object. Paths, hills and pond shapes are terrain.
+- **src/editor.js** converts pointer coordinates relative to the WebGL canvas into rays. Visible triangle ranges resolve to owners. Terrain intersections supply actual mesh positions and interpolated normals in planet coordinates. Quaternion transport carries orientation across the poles without a longitude seam.
+- The static geometry remains batched. Placement previews use a separate temporary mesh. Confirmed edits update the batch, moving parts and contact shading. History retains up to 80 edits using shared object records. New edits clear the redo branch.
+- Placement is continuous across land and water. Clearance uses approximate circular footprints and multiple samples along fences. Ground cover can sit beneath scenery. Overhanging branches, roofs and sails can intersect, and broad rigid models may clip steep slopes. Large buildings may require clearing space first.
+- Changes stay in memory until the app quits or the page reloads. The temporary selector reuses existing models. Inventory is deferred to M3.
+
+### Verification
+
+Run `node --test tests/world.test.js` after `npm ci`. The tests compare approved M1 mesh buffers, check 264 latitude/longitude samples plus both poles and eight near-pole samples, reject far-side selections, and exercise editing, branching history, animation ownership and shade restoration. Rebuild the app before running the native check above.
+
+Browser checks covered selection, invalid and valid previews, placing, moving, rotation, duplication, deletion, orbiting during a pending move, undo, redo and restoration. The arm64 native check verified the editor opened, closed via its WebKit bridge, and returned to a rendered click-through desktop with controls hidden. Full interactive gesture testing was performed in the browser. The M1 platform limitations remain.
+
+## Permanent Git workflow
+
+1. Start each milestone from the current approved `main` on its own branch. Keep unrelated work intact.
+2. Build and test, update documentation, review the staged files for secrets and generated artifacts, then commit and push the milestone branch autonomously. Never commit secrets or force-push.
+3. Stop for user approval. Only after approval, merge into `main`, tag the approved release with the next version, push the branch and tag, and verify the remote refs. Keep earlier release tags intact.
+
 ## Milestone roadmap
 
 | Milestone | Status | Scope |
 | --- | --- | --- |
 | M0 | Approved | Browser prototype, visual design, and camera controls |
 | M1 | Approved (v0.2.0) | macOS wallpaper integration and view controls |
-| Later milestones | Unscheduled | Candidate work includes inventory, object placement, persistence, and progression |
-
-M1 adds no new scene assets, inventory or object placement.
+| M2 | Awaiting approval | Spherical object editing and session history |
+| M3 | Deferred | Inventory |
+| Later milestones | Unscheduled | Persistence and progression |

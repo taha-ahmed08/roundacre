@@ -1,9 +1,7 @@
 import * as T from 'three';
-import {Model,random,V,pi} from './models.js';
-import {ground} from './terrain.js';
-import {village} from './village.js';
-import {farm} from './animals.js';
-import {garden} from './garden.js';
+import {random,V,pi} from './models.js';
+import {Planet} from './world.js';
+import {editor} from './editor.js';
 
 const $=s=>document.querySelector(s);
 if(WALLPAPER) {
@@ -52,16 +50,11 @@ rim.position.set(5,9,-11);
 const fill=new T.DirectionalLight(0xc7e6ff,1.31);
 fill.position.set(7,-6,3);
 scene.add(sunlight,rim,fill,new T.HemisphereLight(0xfff4fb,0xb6caff,1.58));
-const moving=[];
-function populate(){
-  const models=new Model(),taken=[];
-  const claim=(n,r)=>taken.push({n,r});
-  village(models,world,moving,claim);
-  farm(models,claim);
-  garden(models,taken,claim);
-  world.add(ground(),models.mesh());
-}
-populate();
+const planet=new Planet(world);
+const edit=editor(planet,world,camera,canvas,()=>{changed=true;wake()},()=>{
+  if(WALLPAPER)window.webkit.messageHandlers.finish.postMessage(null);
+});
+let press=null;
 let zoom=1,targetZoom=1,radius=200,last=0,idleTimer,changed=true;
 const target=new T.Quaternion(),spin=new T.Quaternion(),identity=new T.Quaternion(),pointers=new Map();
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -76,6 +69,7 @@ function position(x,y){
   canvas.style.left=cx*100+'%';canvas.style.top=cy*100+'%';
 }
 if(WALLPAPER){
+  let desktopView=null;
   motion.onchange=()=>{reduced=motion.matches;changed=true;wake()};
   window.orbit={
     power(stop,eco){
@@ -85,7 +79,23 @@ if(WALLPAPER){
     },
     reset,
     get frames(){return renderer.info.render.frame},
-    finish(){pointers.clear();movingPlanet=false;spin.identity();wake()}
+    editWorld(){
+      desktopView={cx,cy,scale:targetZoom};
+      position(.5,.5);targetZoom=zoom=1;
+      edit.setEnabled(true);
+    },
+    escape(){edit.cancel()},
+    finish(){
+      edit.setEnabled(false);press=null;pointers.clear();movingPlanet=false;spin.identity();
+      if(desktopView){
+        position(desktopView.cx,desktopView.cy);
+        targetZoom=zoom=desktopView.scale;
+        desktopView=null;
+      }
+      // Clear editor overlays before the native host can reapply manual pause.
+      cancelAnimationFrame(pending);
+      frame(performance.now());
+    }
   };
 }
 function resize(){
@@ -124,7 +134,8 @@ function frame(now){
   camera.fov=360/pi*Math.atan(canvas.clientHeight*scale/(2*camera.position.z));
   camera.updateProjectionMatrix();
   document.body.classList.toggle('close',radius*zoom>innerHeight*.304);
-  for(const f of moving)f(reduced?1:now*.001);
+  planet.tick(reduced?1:now*.001);
+  edit.update(active);
   renderer.render(scene,camera);changed=false;
 }
 function busy(){
@@ -157,11 +168,21 @@ const distance=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-
 main.onpointerdown=e=>{
   if(e.button!==0)return;
   main.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  movingPlanet=WALLPAPER&&e.shiftKey;
+  movingPlanet=WALLPAPER&&!edit.enabled&&e.shiftKey;
+  if(edit.enabled){
+    press=pointers.size===1?{x:e.clientX,y:e.clientY}:null;
+    if(!press)edit.drag(true);
+    target.copy(world.quaternion);
+  }
   spin.identity();previousTime=e.timeStamp;
 };
 main.onpointermove=e=>{
-  const p=pointers.get(e.pointerId);if(!p)return;
+  const p=pointers.get(e.pointerId);
+  if(!p){edit.hover(e.clientX,e.clientY);return}
+  if(press){
+    if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<5)return;
+    press=null;edit.drag(true);
+  }
   const before=pointers.size===2?distance():0;
   const x=(e.clientX-p.x)/(radius*zoom),y=(e.clientY-p.y)/(radius*zoom);
   p.x=e.clientX;p.y=e.clientY;
@@ -175,13 +196,22 @@ main.onpointermove=e=>{
   previousTime=e.timeStamp;
 };
 main.onlostpointercapture=main.onpointerup=main.onpointercancel=e=>{
-  if(pointers.delete(e.pointerId)&&(reduced||e.timeStamp-previousTime>70))spin.identity();
+  if(!pointers.delete(e.pointerId))return;
+  if(reduced||e.timeStamp-previousTime>70)spin.identity();
+  if(!pointers.size){
+    edit.drag(false);
+    if(press&&e.type==='pointerup'&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<5)
+      edit.click(e.clientX,e.clientY);
+    press=null;
+  }
 };
+main.onpointerleave=()=>edit.leave();
 main.addEventListener('wheel',e=>{
   e.preventDefault();zoomBy(Math.exp(-e.deltaY*(e.deltaMode ? .038 : e.ctrlKey ? .008 : .00105)));
 },{passive:false});
 $('#home').onclick=reset;
 function fullscreen(){
+  edit.setEnabled(false);
   if(document.fullscreenElement)document.exitFullscreen();
   else if(document.fullscreenEnabled)document.documentElement.requestFullscreen().catch(()=>document.body.classList.toggle('immersive'));
   else document.body.classList.toggle('immersive');
@@ -191,7 +221,9 @@ document.onfullscreenchange=()=>{
 };
 $('#screen').onclick=fullscreen;
 window.onkeydown=e=>{
-  if(WALLPAPER&&e.key==="f")return;
+  if(edit.key(e))return;
+  if((WALLPAPER||edit.enabled)&&e.key==="f")return;
+  if(!WALLPAPER&&e.key==='e'&&!e.metaKey&&!e.ctrlKey&&!document.body.classList.contains('immersive'))edit.setEnabled(true);
   if(e.metaKey||e.altKey||e.ctrlKey)return;
   const action={ArrowLeft:()=>rotate(-.17,0),ArrowRight:()=>rotate(.17,0),ArrowUp:()=>rotate(0,-.17),ArrowDown:()=>rotate(0,.17),
     '+':()=>zoomBy(1.13),'=':()=>zoomBy(1.13),'-':()=>zoomBy(.885),Home:reset,'0':reset,f:fullscreen,

@@ -7,11 +7,13 @@ final class OrbitWindow: NSWindow {
     override var canBecomeMain: Bool { editing }
 }
 
-final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate {
+final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     let window = OrbitWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
     let web = WKWebView()
     let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    let edit = NSMenuItem(title: "Edit Planet…", action: #selector(toggle), keyEquivalent: "")
+    let editWorld = NSMenuItem(title: "Edit World…", action: #selector(startWorld), keyEquivalent: "")
+    var worldMode = false
+    let edit = NSMenuItem(title: "Adjust Desktop…", action: #selector(toggle), keyEquivalent: "")
     let desktop = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
     var ready = false
     var asleep = false
@@ -24,6 +26,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         status.button?.toolTip = "Little Orbit"
         let menu = NSMenu()
         menu.autoenablesItems = false
+        menu.addItem(editWorld)
+        editWorld.isEnabled = false
+        menu.addItem(.separator())
         menu.addItem(edit)
         edit.isEnabled = false
         menu.addItem(withTitle: "Drag to rotate · Scroll to zoom", action: nil, keyEquivalent: "").isEnabled = false
@@ -42,6 +47,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         window.contentView = web
         web.navigationDelegate = self
+        web.configuration.userContentController.add(self, name: "finish")
         web.underPageBackgroundColor = .black
         resize()
         wallpaper()
@@ -49,7 +55,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         web.loadFileURL(url, allowingReadAccessTo: url)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if event.keyCode == 53, self?.window.editing == true {
-                self?.wallpaper()
+                if self?.worldMode == true { self?.web.evaluateJavaScript("orbit.escape()") }
+                else { self?.wallpaper() }
                 return nil
             }
             return event
@@ -75,7 +82,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         window.ignoresMouseEvents = true
         window.level = desktop
         window.orderFrontRegardless()
-        edit.title = "Edit Planet…"
+        edit.title = "Adjust Desktop…"
+        worldMode = false
+        editWorld.isEnabled = ready
         if ready {
             web.evaluateJavaScript("orbit.finish()")
             power()
@@ -83,8 +92,18 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
     }
 
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if worldMode && message.frameInfo.isMainFrame { wallpaper() }
+    }
+    @objc func startWorld() {
+        guard ready, !window.editing else { return }
+        worldMode = true
+        toggle()
+        web.evaluateJavaScript("orbit.editWorld()")
+    }
     @objc func toggle() {
         if window.editing { wallpaper(); return }
+        editWorld.isEnabled = false
         window.editing = true
         window.ignoresMouseEvents = false
         window.level = .normal
@@ -123,6 +142,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     @objc func quit() { NSApp.terminate(nil) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         ready = false
+        wallpaper()
         edit.isEnabled = false
         webView.reload()
     }
@@ -136,6 +156,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             }
             self.ready = true
             self.edit.isEnabled = true
+            self.editWorld.isEnabled = true
             self.power()
             if self.testing { self.check() }
         }
@@ -145,20 +166,28 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         precondition(window.level == desktop && desktop.rawValue < icons && window.ignoresMouseEvents && !window.canBecomeKey)
         precondition(window.frame == NSScreen.screens.first!.frame)
         print("Desktop level", desktop.rawValue, "icons", icons, "visible", window.occlusionState.contains(.visible))
-        toggle()
-        precondition(window.canBecomeKey && !window.ignoresMouseEvents && window.level == .normal)
+        startWorld()
+        precondition(worldMode && window.canBecomeKey && !window.ignoresMouseEvents && window.level == .normal)
         DispatchQueue.main.asyncAfter(deadline: .now()+1) {
             self.web.evaluateJavaScript("""
             (()=>{const c=document.querySelector('#planet'), gl=c.getContext('webgl2');
             return [c.width,c.height,gl.getError(),getComputedStyle(document.querySelector('header')).display,
-                    getComputedStyle(document.querySelector('footer')).display]})()
+                    getComputedStyle(document.querySelector('footer')).display,
+                    getComputedStyle(document.querySelector('#workbench')).display]})()
             """) { value, error in
                 print("Renderer", value ?? "failed")
-                self.wallpaper()
-                precondition(self.window.ignoresMouseEvents && self.window.level == self.desktop)
                 guard let a = value as? [Any], (a[0] as? Int ?? 0)>300, a[2] as? Int == 0,
-                      a[3] as? String == "none", a[4] as? String == "none" else { exit(1) }
-                self.checkPixelsAndPause()
+                      a[3] as? String == "none", a[4] as? String == "none", a[5] as? String == "flex" else { exit(1) }
+                self.web.evaluateJavaScript("orbit.escape()")
+                DispatchQueue.main.asyncAfter(deadline: .now()+0.4) {
+                    guard !self.window.editing, self.window.ignoresMouseEvents,
+                          self.window.level == self.desktop else { print("Editor exit failed"); exit(1) }
+                    self.web.evaluateJavaScript("document.querySelector('#workbench').hidden") { hidden, _ in
+                        guard hidden as? Bool == true else { exit(1) }
+                        print("Editor closed, desktop click-through restored")
+                        self.checkPixelsAndPause()
+                    }
+                }
             }
         }
     }
