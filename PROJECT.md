@@ -271,7 +271,7 @@ Animal updates reuse transform objects and compute wing motion once per animal. 
 
 Reinstalled from the verified DMG and checked the installed bundle against its contents. Launch, normal quit and restart passed. All ten prior JSON records matched allowing for live orientation. Spotlight returned only /Applications/RoundAcre.app. Outstanding checks include physical multi-display profiling, hot-plug and primary reassignment, sustained battery use and downloaded installation on a clean Mac.
 
-## v1.0.1 — Editor discovery, awaiting approval
+## v1.0.1 — Editor discovery, approved and complete
 
 After WebGL is ready, a fresh installation opens Edit World once. A per-user launch marker prevents automatic reopening on subsequent launches. Existing JSON records identify upgrades so the app stays in wallpaper mode at login. Reopening the running app through Spotlight uses AppKit’s reopen delegate even when desktop windows are already visible. Requests during startup wait for the renderer. The globe menu retains Edit World and Quit RoundAcre.
 
@@ -286,3 +286,7 @@ On the first transition from editor to wallpaper, the primary WebView shows an e
 The README, installation guide and prepared GitHub release notes show the highlighted globe. The image is a close-up rendered from the native AppKit status button with the same globe symbol, avoiding screen capture of unrelated menu items.
 
 All 32 Node tests passed. The isolated native test verified the first hint and its absence on a subsequent exit, plus first launch, reopen handling, click-through and save recovery. The initial run ended before reporting lifecycle completion. A full rerun exited successfully including sleep recovery and navigation checks. DMG and ZIP checksums passed.
+
+### v1.0.1 release documentation
+
+The illustrated guides use cropped Finder, native status menu and editor captures. The GIF sequences annotated snapshots from an isolated native test run with the approved renderer and temporary worlds. It covers rotation, planting and moving a pine, drawing a path, switching to Winter and returning to wallpaper mode. The approved app, DMG and ZIP were unchanged.

@@ -4,17 +4,26 @@ Requires an Apple Silicon Mac running macOS 13 or newer. No server, account, net
 
 ## How to Edit Your World
 
-The editor opens automatically the first time. While RoundAcre is running, you can return in either of two ways.
+The editor opens automatically on first launch. When you finish, a one-time hint shows how to return.
 
-![RoundAcre globe in the macOS menu bar, highlighted in orange](docs/globe.png)
+- **Globe menu** — Click the globe at the top right of the menu bar and choose **Edit World**.
+- **Spotlight** — While RoundAcre is running, press **⌘ Space**, type **RoundAcre** and press **Return**.
 
-- **Menu bar** — Click the globe at the top right of your screen, then choose **Edit World**.
-- **Spotlight** — Press **⌘ Space**, type **RoundAcre**, then press **Return**.
+![RoundAcre globe and Edit World menu item highlighted](docs/menu.png)
+
+![Editor toolbar with Build, season selection, settings and Done marked](docs/controls.png)
+
+Drag the background to rotate. Choose **Build** to place a tree, then press **Esc** and drag the tree to move it. Under **Build → Terrain**, choose **Draw path** and drag across grass. Release to finish.
+
+Use **World → Choose World** to switch seasons. Click the **checkmark** to return to your wallpaper.
 
 ## Installation
 
 1. Quit any running copy from the globe menu. If upgrading from the earlier name, move only the old app bundle from Applications to Trash. Keep the data folder below.
 2. Open the DMG and drag **RoundAcre** onto **Applications**. For the ZIP, extract it and move the app to Applications. Replace the old app when updating.
+
+   ![Drag RoundAcre to Applications in the mounted installer](docs/install.png)
+
 3. Eject the disk image. Launch **RoundAcre** from Finder → Applications or Spotlight. The globe appears in the menu bar. There is no Dock icon.
 4. Open the gear for settings. Under **Desktop**, select displays, adjust framing or enable **Launch at Login**. Approve in System Settings → General → Login Items if prompted.
 5. Click Done to restore normal desktop interaction. Choose **Quit RoundAcre** to reveal the underlying wallpaper.

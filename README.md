@@ -2,18 +2,30 @@
 
 RoundAcre is a miniature 3D farm planet available as a macOS live wallpaper and an offline browser prototype.
 
+![RoundAcre walkthrough from the globe menu to editing a Summer world and switching to Winter](docs/tour.gif)
+
 ## How to Edit Your World
 
-The editor opens automatically the first time. While RoundAcre is running, you can return in either of two ways.
+The editor opens automatically on first launch. When you finish, a one-time hint shows how to return.
 
-![RoundAcre globe in the macOS menu bar, highlighted in orange](docs/globe.png)
+- **Globe menu** — Click the globe at the top right of the menu bar and choose **Edit World**.
+- **Spotlight** — While RoundAcre is running, press **⌘ Space**, type **RoundAcre** and press **Return**.
 
-- **Menu bar** — Click the globe at the top right of your screen, then choose **Edit World**.
-- **Spotlight** — Press **⌘ Space**, type **RoundAcre**, then press **Return**.
+![RoundAcre globe and Edit World menu item highlighted](docs/menu.png)
+
+![Editor toolbar with Build, season selection, settings and Done marked](docs/controls.png)
+
+Drag the background to rotate. Choose **Build** to place a tree, then press **Esc** and drag the tree to move it. Under **Build → Terrain**, choose **Draw path** and drag across grass. Release to finish.
+
+Use **World → Choose World** to switch seasons. Click the **checkmark** to return to your wallpaper.
 
 ## macOS wallpaper
 
-For the Apple Silicon 1.0 preview, follow the [installation guide](INSTALL.md). See [release notes](RELEASE_NOTES.md).
+[Download v1.0.1](https://github.com/taha-ahmed08/roundacre/releases/tag/v1.0.1) for Apple Silicon and macOS 13 or later. The app is ad-hoc signed and unnotarized. Gatekeeper may block downloaded copies. See the [installation guide](INSTALL.md) and [release notes](RELEASE_NOTES.md).
+
+Open the DMG and drag RoundAcre onto Applications.
+
+![Drag RoundAcre left to the Applications folder](docs/install.png)
 
 ### Building from source
 

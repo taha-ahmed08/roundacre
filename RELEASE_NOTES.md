@@ -2,18 +2,26 @@
 
 RoundAcre v1.0.1 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
 
+![A short tour of RoundAcre on macOS](https://raw.githubusercontent.com/taha-ahmed08/roundacre/v1.0.1/docs/tour.gif)
+
 ## How to Edit Your World
 
-The editor opens automatically the first time. While RoundAcre is running, you can return in either of two ways.
+The editor opens automatically on first launch. When you finish, a one-time hint shows how to return.
 
-![RoundAcre globe in the macOS menu bar, highlighted in orange](https://raw.githubusercontent.com/taha-ahmed08/roundacre/f55bf08e5b20a7a2b8ee1dd8fcaeff3d616799be/docs/globe.png)
+- **Globe menu** — Click the globe at the top right of the menu bar and choose **Edit World**.
+- **Spotlight** — While RoundAcre is running, press **⌘ Space**, type **RoundAcre** and press **Return**.
 
-- **Menu bar** — Click the globe at the top right of your screen, then choose **Edit World**.
-- **Spotlight** — Press **⌘ Space**, type **RoundAcre**, then press **Return**.
+![RoundAcre globe and Edit World menu item highlighted](https://raw.githubusercontent.com/taha-ahmed08/roundacre/v1.0.1/docs/menu.png)
+
+![Editor toolbar with Build, season selection, settings and Done marked](https://raw.githubusercontent.com/taha-ahmed08/roundacre/v1.0.1/docs/controls.png)
+
+Drag the background to rotate. Choose **Build** to place a tree, then press **Esc** and drag the tree to move it. Under **Build → Terrain**, choose **Draw path** and drag across grass. Release to finish.
+
+Use **World → Choose World** to switch seasons. Click the **checkmark** to return to your wallpaper.
 
 ## What’s new
 
-Existing installations with saved data continue to start in wallpaper mode.
+First-launch editing, Spotlight reopening and a one-time exit reminder make the editor easier to find. Existing installations with saved data continue to start in wallpaper mode.
 
 A miniature farm planet for your desktop. Spin it, build a village or watch the seasons from the menu bar.
 
