@@ -7,9 +7,9 @@ if [[ -n "${NOTARY_PROFILE:-}" && -z "${SIGN_IDENTITY:-}" ]]; then
   exit 1
 fi
 bash macos/build.sh
-app="build/Little Orbit.app"
+app="build/RoundAcre.app"
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
-base="Little-Orbit-$version-arm64"
+base="RoundAcre-$version-arm64"
 stage=$(mktemp -d "$PWD/build/installer.XXXXXX")
 out="$PWD/dist"
 mkdir -p "$out"
@@ -22,10 +22,10 @@ if [[ -n "${NOTARY_PROFILE:-}" ]]; then
   ditto -c -k --keepParent "$app" "$stage.zip"
   notarize "$stage.zip" "$app"
 fi
-ditto "$app" "$stage/Little Orbit.app"
+ditto "$app" "$stage/RoundAcre.app"
 ln -s /Applications "$stage/Applications"
 dmg="$out/$base.dmg"
-hdiutil create -ov -fs HFS+ -volname "Little Orbit" -srcfolder "$stage" -format UDZO "$dmg"
+hdiutil create -ov -fs HFS+ -volname "RoundAcre" -srcfolder "$stage" -format UDZO "$dmg"
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   codesign --force --timestamp --sign "$SIGN_IDENTITY" "$dmg"
 fi

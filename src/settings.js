@@ -117,7 +117,7 @@ export function settings(p,store,planet,api){
     if(WALLPAPER)window.webkit.messageHandlers.exportWorld.postMessage(text);
     else{
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
-      a.download='Little Orbit '+api.season()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+      a.download='RoundAcre '+api.season()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     }
   });
   file('Import…','.json,application/json',async f=>{

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>LittleOrbit</string>
+<key>CFBundleExecutable</key><string>RoundAcre</string>
 <key>CFBundleIdentifier</key><string>local.littleorbit.wallpaper</string>
-<key>CFBundleName</key><string>Little Orbit</string>
+<key>CFBundleName</key><string>RoundAcre</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleIconFile</key><string>Orbit.icns</string>
+<key>CFBundleIconFile</key><string>RoundAcre.icns</string>
 <key>CFBundleShortVersionString</key><string>1.0.0</string>
 <key>CFBundleVersion</key><string>100</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>

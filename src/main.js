@@ -85,7 +85,7 @@ function position(x,y){
 }
 let desktopView=null,saveTimer,dirty=false;
 function saveError(error){
-  console.warn('Little Orbit storage',error);
+  console.warn('RoundAcre storage',error);
   $('#save-error').textContent='Local save unavailable';
   $('#save-error').hidden=false;
 }

@@ -129,7 +129,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
     func exportWorld(_ data: String) {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Little Orbit.json"
+        panel.nameFieldStringValue = "RoundAcre.json"
         panelOpen = true
         panel.beginSheetModal(for: window) { result in
             self.panelOpen = false
@@ -149,13 +149,13 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        status.button?.image = NSImage(systemSymbolName: "globe.americas.fill", accessibilityDescription: "Little Orbit")
-        status.button?.toolTip = "Little Orbit"
+        status.button?.image = NSImage(systemSymbolName: "globe.americas.fill", accessibilityDescription: "RoundAcre")
+        status.button?.toolTip = "RoundAcre"
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(editWorld)
         editWorld.isEnabled = false
-        menu.addItem(withTitle: "Quit Little Orbit", action: #selector(quit), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit RoundAcre", action: #selector(quit), keyEquivalent: "q")
         for item in menu.items { item.target = self }
         status.menu = menu
 
@@ -401,7 +401,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
     }
     func check() {
-        precondition(status.menu?.items.map{$0.title} == ["Edit World","Quit Little Orbit"])
+        precondition(status.menu?.items.map{$0.title} == ["Edit World","Quit RoundAcre"])
         let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
         precondition(window.level == desktop && desktop.rawValue < icons && window.ignoresMouseEvents && !window.canBecomeKey)
         precondition(window.frame == NSScreen.screens.first!.frame)

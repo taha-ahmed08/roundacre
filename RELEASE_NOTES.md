@@ -1,4 +1,6 @@
-# Little Orbit 1.0.0 for Apple Silicon
+# RoundAcre 1.0.0 for Apple Silicon
+
+The new name and Homestead icon retain existing seasonal worlds and preferences.
 
 A miniature farm planet for your desktop. Spin it, build a village or watch the seasons from the menu bar.
 

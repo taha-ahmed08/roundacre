@@ -1,4 +1,4 @@
-# Little Orbit project guide
+# RoundAcre project guide
 
 ## M0 requirements
 
@@ -41,7 +41,7 @@ Follow the [README](README.md) to build and launch. Choose **Edit World → Sett
 Run the following in a logged-in graphical session after building. Quit any running copy first. The test briefly enters edit mode and exits automatically.
 
 ```sh
-"build/Little Orbit.app/Contents/MacOS/LittleOrbit" --check
+"build/RoundAcre.app/Contents/MacOS/RoundAcre" --check
 ```
 
 On arm64 macOS 26.6.2, compilation and local signature verification passed. The native check confirmed primary-screen bounds, desktop ordering below icons, input flags before and after editing, WebGL 2 with no reported GL error, hidden browser UI, rendered center pixels and a stable frame count during pause. The launched wallpaper surface was visually inspected.
@@ -167,7 +167,7 @@ The native check sampled Fast rotation for about 1.2 seconds on Apple Silicon. I
 
 ## M5 wallpaper personalization
 
-The macOS menu contains only **Edit World** and **Quit Little Orbit**. Open the toolbar gear to change preferences. Settings apply across seasons. Framing and world contents remain independent per season. Restore Defaults resets personalization and the active view while retaining world edits.
+The macOS menu contains only **Edit World** and **Quit RoundAcre**. Open the toolbar gear to change preferences. Settings apply across seasons. Framing and world contents remain independent per season. Restore Defaults resets personalization and the active view while retaining world edits.
 
 | Category | Behaviour |
 | --- | --- |
@@ -199,7 +199,7 @@ Malformed settings fall back per field. Invalid framing returns to the default v
 
 ### Measurements
 
-Apple M5 Pro, two displays, default Summer, native WebKit, same profile harness on v0.6.0 and M7. Run `"build/Little Orbit.app/Contents/MacOS/LittleOrbit" --profile` for frame statistics in three isolated five-second samples after warmup. Editor means open without gestures. Eco requests Low Power Mode pacing through the bridge. The harness leaves system power settings unchanged.
+Apple M5 Pro, two displays, default Summer, native WebKit, same profile harness on v0.6.0 and M7. Run `"build/RoundAcre.app/Contents/MacOS/RoundAcre" --profile` for frame statistics in three isolated five-second samples after warmup. Editor means open without gestures. Eco requests Low Power Mode pacing through the bridge. The harness leaves system power settings unchanged.
 
 | Mode | CPU % of one core | Footprint MiB | Device GPU % | Process energy rate mW | Frame gap p95 ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -230,8 +230,14 @@ The populated Summer rebuild benchmark averaged **41.1 → 10.4 ms** including *
 
 ## M8 release candidate
 
-The offline app bundles the renderer and Orbit.icns. Regenerate the icon from Orbit.svg with `bash macos/icon.sh` using librsvg and iconutil. Desktop → Launch at Login uses SMAppService.mainApp and reads the system registration status. The globe menu retains Edit World and Quit Little Orbit. Keep the bundle identifier and Application Support directory stable across updates.
+The offline app bundles the renderer and RoundAcre.icns. Regenerate the icon from RoundAcre.svg with `bash macos/icon.sh` using librsvg and iconutil. Desktop → Launch at Login uses SMAppService.mainApp and reads the system registration status. The globe menu retains Edit World and Quit RoundAcre. Keep the bundle identifier and Application Support directory stable across updates.
 
 After `npm ci`, run `bash macos/package.sh` on macOS. The ignored dist directory contains a drag-to-Applications DMG, ZIP, SHA256SUMS, installation guide and release notes. Only publish after approval. For distribution set SIGN_IDENTITY to a Developer ID Application identity and NOTARY_PROFILE to a notarytool Keychain profile before packaging. Verify stapled artifacts and test a downloaded copy on a clean Mac before uploading.
 
 All 29 automated tests passed. The local arm64 preview passed signature and archive checks, DMG mounting, installation into Applications, Spotlight indexing, launch, quit and restart. The installed app passed the native wallpaper and editor check including click-through, multi-display sync and save recovery. Existing data survived installation and restart with only an orientation change. No valid signing identity was available, so this preview is ad hoc and unnotarized. Login registration and an actual login cycle remain unverified. The existing login preference was left unchanged.
+
+### RoundAcre rebrand
+
+The [RoundAcre repository](https://github.com/taha-ahmed08/roundacre) retains the existing history, branches and tags. The approved Homestead SVG supplies all ten macOS icon variants. Keep `local.littleorbit.wallpaper`, the existing Application Support path, browser prefix `littleOrbit.v1.` and SMAppService registration for upgrade compatibility.
+
+The RoundAcre 1.0.0 arm64 DMG passed verification. The installed app passed the native check and appeared once in Applications via Spotlight. All 29 automated tests passed. Ten existing JSON records were checked after launch, allowing for live orientation updates. Actual login startup remains unverified. M8 awaits final approval before merge, tagging and publication.
