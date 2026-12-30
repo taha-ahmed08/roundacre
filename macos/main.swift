@@ -7,18 +7,17 @@ final class OrbitWindow: NSWindow {
     override var canBecomeMain: Bool { editing }
 }
 
-final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKUIDelegate {
     let window = OrbitWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
     let web = WKWebView()
     let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    let editWorld = NSMenuItem(title: "Edit World…", action: #selector(startWorld), keyEquivalent: "")
+    let editWorld = NSMenuItem(title: "Edit World", action: #selector(startWorld), keyEquivalent: "")
     var worldMode = false
-    let edit = NSMenuItem(title: "Adjust Desktop…", action: #selector(toggle), keyEquivalent: "")
     let desktop = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
     var ready = false
     var asleep = false
     var locked = false
-    var manualPause = false
+    var panelOpen = false
     let testing = CommandLine.arguments.contains("--check")
 
     lazy var directory: URL = {
@@ -33,6 +32,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         for url in urls where url.pathExtension == "json" {
             saved[url.deletingPathExtension().lastPathComponent] = try? String(contentsOf: url, encoding: .utf8)
         }
+        if !testing && saved["settings"] == nil {
+            let defaults = UserDefaults.standard
+            let speed = ["Slow","Normal","Fast"][min(2,max(0,defaults.integer(forKey: "rotationSpeed")))]
+            saved["settings"] = "{\"auto\":\(defaults.bool(forKey: "autoRotate")),\"speed\":\"\(speed)\"}"
+        }
         let json = (try? JSONSerialization.data(withJSONObject: saved)) ?? Data("{}".utf8)
         let script = "window.orbitFiles = " + String(decoding: json, as: UTF8.self)
         let controller = web.configuration.userContentController
@@ -45,26 +49,35 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         return .terminateLater
     }
 
-    let rotateItem = NSMenuItem(title: "Auto-Rotate", action: #selector(toggleRotation), keyEquivalent: "")
-    let speeds = NSMenu()
-    var rotationEnabled = false
-    var speedIndex = 0
-    @objc func toggleRotation() {
-        rotationEnabled.toggle()
-        updateRotation()
-    }
-    @objc func selectSpeed(_ item: NSMenuItem) {
-        speedIndex = item.tag
-        updateRotation()
-    }
-    func updateRotation() {
-        rotateItem.state = rotationEnabled ? .on : .off
-        for item in speeds.items { item.state = item.tag == speedIndex ? .on : .off }
-        if !testing {
-            UserDefaults.standard.set(rotationEnabled, forKey: "autoRotate")
-            UserDefaults.standard.set(speedIndex, forKey: "rotationSpeed")
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard worldMode && frame.isMainFrame else { completionHandler(nil); return }
+        let panel = NSOpenPanel()
+        panelOpen = true
+        panel.beginSheetModal(for: window) { result in
+            self.panelOpen = false
+            completionHandler(result == .OK ? panel.urls : nil)
         }
-        power()
+    }
+    func exportWorld(_ data: String) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Little Orbit.json"
+        panelOpen = true
+        panel.beginSheetModal(for: window) { result in
+            self.panelOpen = false
+            guard result == .OK, let url = panel.url else { return }
+            do { try Data(data.utf8).write(to: url, options: .atomic) }
+            catch { self.web.evaluateJavaScript("orbit.saveError()") }
+        }
+    }
+    func desktopImage() {
+        var jpeg: Data?
+        if let screen = NSScreen.screens.first, let url = NSWorkspace.shared.desktopImageURL(for: screen),
+           let image = NSImage(contentsOf: url), let tiff = image.tiffRepresentation,
+           let pixels = NSBitmapImageRep(data: tiff) {
+            jpeg = pixels.representation(using: .jpeg, properties: [.compressionFactor: 0.9])
+        }
+        web.evaluateJavaScript("orbit.desktopImage('\(jpeg?.base64EncodedString() ?? "")')")
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -74,27 +87,6 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         menu.autoenablesItems = false
         menu.addItem(editWorld)
         editWorld.isEnabled = false
-        menu.addItem(.separator())
-        menu.addItem(edit)
-        edit.isEnabled = false
-        menu.addItem(withTitle: "Drag to rotate · Scroll to zoom", action: nil, keyEquivalent: "").isEnabled = false
-        menu.addItem(withTitle: "Shift-drag to move · Esc to finish", action: nil, keyEquivalent: "").isEnabled = false
-        menu.addItem(withTitle: "Reset View", action: #selector(reset), keyEquivalent: "")
-        menu.addItem(rotateItem)
-        let rate = menu.addItem(withTitle: "Rotation Speed", action: nil, keyEquivalent: "")
-        rate.submenu = speeds
-        for (index, name) in ["Slow", "Normal", "Fast"].enumerated() {
-            let item = speeds.addItem(withTitle: name, action: #selector(selectSpeed), keyEquivalent: "")
-            item.tag = index
-            item.target = self
-        }
-        if !testing {
-            rotationEnabled = UserDefaults.standard.bool(forKey: "autoRotate")
-            speedIndex = min(2, max(0, UserDefaults.standard.integer(forKey: "rotationSpeed")))
-        }
-        updateRotation()
-        menu.addItem(withTitle: "Pause Animation", action: #selector(pause), keyEquivalent: "")
-        menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Little Orbit", action: #selector(quit), keyEquivalent: "q")
         for item in menu.items { item.target = self }
         status.menu = menu
@@ -106,6 +98,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         window.contentView = web
         web.navigationDelegate = self
+        web.uiDelegate = self
+        for name in ["exportWorld","desktopImage"] { web.configuration.userContentController.add(self, name: name) }
         web.configuration.userContentController.add(self, name: "finish")
         web.configuration.userContentController.add(self, name: "save")
         installSaves()
@@ -115,7 +109,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         let url = Bundle.main.url(forResource: "wallpaper", withExtension: "html")!
         web.loadFileURL(url, allowingReadAccessTo: url)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53, self?.window.editing == true {
+            if event.keyCode == 53, self?.window.editing == true, self?.panelOpen == false {
                 if self?.worldMode == true { self?.web.evaluateJavaScript("orbit.escape()") }
                 else { self?.wallpaper() }
                 return nil
@@ -143,7 +137,6 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         window.ignoresMouseEvents = true
         window.level = desktop
         window.orderFrontRegardless()
-        edit.title = "Adjust Desktop…"
         worldMode = false
         editWorld.isEnabled = ready
         if ready {
@@ -155,6 +148,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }
+        if message.name == "desktopImage" { desktopImage(); return }
+        if message.name == "exportWorld", worldMode, let data = message.body as? String { exportWorld(data); return }
         if message.name == "finish" { if worldMode { wallpaper() }; return }
         guard let body = message.body as? [String:String], let key = body["key"],
               let value = body["value"], key.range(of: "^[A-Za-z-]+$", options: .regularExpression) != nil else { return }
@@ -175,24 +170,15 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         window.editing = true
         window.ignoresMouseEvents = false
         window.level = .normal
-        edit.title = "Finish Editing"
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(web)
         power()
     }
     func windowDidResignKey(_ notification: Notification) {
-        if window.editing { wallpaper() }
+        if window.editing && !panelOpen { wallpaper() }
     }
     func windowDidChangeOcclusionState(_ notification: Notification) { power() }
-    @objc func reset() {
-        if ready { web.evaluateJavaScript("orbit.reset()") }
-    }
-    @objc func pause(_ item: NSMenuItem) {
-        manualPause.toggle()
-        item.state = manualPause ? .on : .off
-        power()
-    }
     @objc func session(_ note: Notification) {
         switch note.name {
         case NSWorkspace.screensDidSleepNotification: asleep = true
@@ -204,28 +190,24 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
     @objc func power() {
         guard ready else { return }
-        let stop = asleep || locked || (!window.editing && (manualPause || !window.occlusionState.contains(.visible)))
-        let speed = rotationEnabled && !window.editing && !manualPause ? [1, 3, 6][speedIndex] : 0
-        web.evaluateJavaScript("orbit.power(\(stop),\(ProcessInfo.processInfo.isLowPowerModeEnabled),\(speed))")
+        let stop = asleep || locked || (!window.editing && (!window.occlusionState.contains(.visible)))
+        web.evaluateJavaScript("orbit.power(\(stop),\(ProcessInfo.processInfo.isLowPowerModeEnabled))")
     }
     @objc func quit() { NSApp.terminate(nil) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         ready = false
         wallpaper()
-        edit.isEnabled = false
         installSaves()
         webView.reload()
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         web.evaluateJavaScript("typeof orbit === 'object' && !!document.querySelector('#planet').getContext('webgl2')") { result, error in
             guard result as? Bool == true else {
-                self.edit.title = "WebGL 2 unavailable"
                 self.window.orderOut(nil)
                 if self.testing { exit(1) }
                 return
             }
             self.ready = true
-            self.edit.isEnabled = true
             self.editWorld.isEnabled = true
             self.power()
             if self.testing { self.check() }
@@ -241,6 +223,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
           click('World');click('World Options');click('Clear World');click('Confirm');
           const mode=document.querySelector('#rotation');
           mode.value='Z';mode.dispatchEvent(new Event('change'));
+          document.querySelector('#settings').click();
+          const set = (id,value)=>{const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input'))};
+          set('lighting','Night');set('weather','Rain');set('background','Gradient');
           orbit.flush();
         })()
         """) { _,error in
@@ -259,6 +244,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
     }
     func check() {
+        precondition(status.menu?.items.map{$0.title} == ["Edit World","Quit Little Orbit"])
         let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
         precondition(window.level == desktop && desktop.rawValue < icons && window.ignoresMouseEvents && !window.canBecomeKey)
         precondition(window.frame == NSScreen.screens.first!.frame)
@@ -270,6 +256,12 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             self.web.evaluateJavaScript("""
             (()=>{const c=document.querySelector('#planet'), gl=c.getContext('webgl2');
             if(document.querySelector('#rotation').value!=='Z')return null;
+            document.querySelector('#settings').click();
+            if(document.querySelectorAll('#prefs details').length!==6 ||
+               document.querySelector('#lighting').value!=='Night' ||
+               document.querySelector('#particles').children.length===0 ||
+               document.querySelector('#background').value!=='Gradient')return null;
+            document.querySelector('#defaults').click();
             document.querySelector('#build').click();
             const tabs=document.querySelectorAll('#categories button');
             const previews=Array.from(tabs,tab=>{
@@ -312,9 +304,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                   let center = pixels.colorAt(x: pixels.pixelsWide/2, y: pixels.pixelsHigh/2)?.usingColorSpace(.deviceRGB),
                   center.greenComponent > 0.3 else { print("Missing planet pixels"); exit(1) }
             print("Planet center", center)
-            self.toggleRotation()
-            self.selectSpeed(self.speeds.items[2])
+
             self.web.evaluateJavaScript("""
+            document.querySelector('#auto').click();
+            const speed=document.querySelector('#speed');
+            speed.value='Fast';speed.dispatchEvent(new Event('input'));
             let gaps=[], lastTime, revision, skipped=0;
             orbit.sample=(now,version)=>{
               if(lastTime)gaps.push(now-lastTime);
@@ -338,8 +332,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
     }
     func checkPause() {
-        self.manualPause = true
-        self.power()
+        self.web.evaluateJavaScript("document.querySelector('#pause').click()")
+        DispatchQueue.main.asyncAfter(deadline: .now()+0.25) { self.verifyPaused() }
+    }
+    func verifyPaused() {
         self.web.evaluateJavaScript("orbit.frames") { before, _ in
             DispatchQueue.main.asyncAfter(deadline: .now()+0.4) {
                 self.web.evaluateJavaScript("orbit.frames") { after, _ in

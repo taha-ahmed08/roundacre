@@ -463,3 +463,23 @@ test('automatic rotation preserves the chosen tilted axis regardless of manual m
     assert.equal(o.mode,'Z');
   }
 });
+
+import {darkness,defaults} from '../src/settings.js';
+test('default daylight and local dusk and dawn ramps',()=>{
+  assert.equal(darkness(defaults.lighting),0);
+  assert.equal(darkness('Night'),1);
+  for(const [h,k] of [[0,1],[6,.5],[12,0],[18,.5],[23,1]])
+    assert.ok(Math.abs(darkness('Automatic',new Date(2026,1,1,h))-k)<1e-6);
+});
+test('imports validate before replacement and retain undo history',()=>{
+  world.configure('Autumn');
+  const data=serialize(world);
+  world.commit([],true);
+  assert.throws(()=>restore(world,{...data,items:[0,0]},true));
+  assert.throws(()=>restore(world,{...data,ponds:[[1,2,3]]},true));
+  assert.equal(world.items.length,0);
+  restore(world,data,true);
+  assert.equal(world.items.length,data.items.length);
+  world.undo();assert.equal(world.items.length,0);
+  world.redo();assert.equal(world.items.length,data.items.length);
+});

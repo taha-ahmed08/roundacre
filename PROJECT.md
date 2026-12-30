@@ -27,7 +27,7 @@ The wallpaper must reuse the approved M0 scene and lighting, hide browser contro
 
 ### Build and controls
 
-Follow the [README](README.md) to build and launch. The globe menu opens **Adjust Desktop…** (called **Edit Planet…** in M1). Drag to rotate, Shift-drag to move the center, and scroll or use +/− to resize. Press **0** to restore the original composition. Escape or switching to another app ends editing. While editing, the primary display is temporarily covered by a normal interactive window.
+Follow the [README](README.md) to build and launch. Choose **Edit World → Settings → Desktop**. Drag to rotate, Shift-drag to move the center, and scroll or use +/− to resize. Press **0** to restore the original composition. Escape or switching to another app ends editing. While editing, the primary display is temporarily covered by a normal interactive window.
 
 ### Implementation
 
@@ -54,7 +54,7 @@ Manual checks still include Finder icon dragging, Dock interactions, edit gestur
 
 ### User controls
 
-Enter **Edit World…** from the macOS globe menu or **Edit world** in the browser. Normal wallpaper mode remains click-through and hides all controls. **Adjust Desktop…** handles Shift-drag and wallpaper scale. World editing temporarily centers the globe with its own zoom. Returning to the wallpaper restores its position and scale and retains the current rotation.
+Enter **Edit World** from the macOS globe menu or **Edit world** in the browser. Normal wallpaper mode remains click-through and hides all controls. **Settings → Desktop** handles Shift-drag and wallpaper scale. World editing temporarily centers the globe with its own zoom. Returning to the wallpaper restores its position and scale and retains the current rotation.
 
 | Intent | Action |
 | --- | --- |
@@ -93,7 +93,7 @@ M2.1 browser checks covered dragging a hen, a blocked drop onto a cow, single-st
 
 ### Interface
 
-The floating toolbar holds Build, Undo, Redo, World and a Done checkmark. Build and World are mutually exclusive popovers. Click the active button again, click outside or press Escape to collapse a panel. Rotation, duplication and deletion appear only with a selection. Wallpaper mode hides the entire editor. Adjust Desktop remains separate.
+The floating toolbar holds Build, Undo, Redo, World and a Done checkmark. Build and World are mutually exclusive popovers. Click the active button again, click outside or press Escape to collapse a panel. Rotation, duplication and deletion appear only with a selection. Wallpaper mode hides the entire editor. Desktop adjustment now lives under Settings.
 
 **src/inventory.js** renders and caches thumbnails on first use with a temporary Three.js renderer. It uses the original model geometry, both cottage palettes, the windmill rotor and small 3D patches of the terrain material. It releases its WebGL context after rendering. Only the current category appears in the scrollable grid. The five tabs are Buildings, Nature, Animals, Terrain and Decorations. Placement has no inventory counts or artificial quantity limits. Each copy still consumes memory and geometry.
 
@@ -130,7 +130,9 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M1 | Approved (v0.2.0) | macOS wallpaper integration and view controls |
 | M2 / M2.1 | Approved (v0.3.0) | Spherical editing, direct dragging and world management |
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
-| M4 | Awaiting approval | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
+| M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
+| M5 | Awaiting approval | Wallpaper personalization |
+| M6 | Deferred | Scope to be confirmed |
 
 ## M4 checkpoints
 
@@ -157,6 +159,23 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 
 ### M4 rotation refinement
 
-The macOS globe menu includes **Auto-Rotate** (off initially) and **Rotation Speed**. Slow, Normal and Fast turn 1°, 3° and 6° per second respectively. The default is Slow. These app-wide preferences persist in UserDefaults. Each world's local top, view and manual mode remain independent. Automatic yaw preserves tilt, position and scale. It stops during both editing modes, pause, sleep, occlusion and Reduced Motion. Resuming starts from the displayed pose without accumulating missed time.
+Settings → Motion includes **Auto-Rotate** (off initially) and **Rotation Speed**. Slow, Normal and Fast turn 1°, 3° and 6° per second respectively. The default is Slow. M5 migrates these app-wide preferences from UserDefaults. Each world's local top, view and manual mode remain independent. Automatic yaw preserves tilt, position and scale. It stops during both editing modes, pause, sleep, occlusion and Reduced Motion. Resuming starts from the displayed pose without accumulating missed time.
 
 The native check sampled Fast rotation for about 1.2 seconds on Apple Silicon. It observed 37 frame intervals, a maximum gap of 35 ms and no skipped animal buffer updates. Pause held the frame counter steady. Tests also check short turns, stride continuity and axis stability across simulated 12–120 Hz timing. This short sample does not establish sustained performance or battery cost.
+
+## M5 wallpaper personalization
+
+The macOS menu contains only **Edit World** and **Quit Little Orbit**. Open the toolbar gear to change preferences. Settings apply across seasons. Framing and world contents remain independent per season. Restore Defaults resets personalization and the active view while retaining world edits.
+
+| Category | Behaviour |
+| --- | --- |
+| Background | Space uses the approved stars at 100% density and brightness. Solid and Gradient have colour pickers. Image stores a local JPEG copy up to 2560 pixels on its long edge. The native macOS option reads a static primary-display image when available. Dynamic or inaccessible wallpapers may be unavailable or differ from the current desktop. |
+| Lighting | Day preserves the original lights. Night cools and dims the scene while increasing window emission. Automatic eases between them from 5–7 am and 5–7 pm local time. |
+| Environment | Optional rain, snow or falling leaves. Off by default. |
+| Motion | Animal and environment switches, Pause Animation, Auto-Rotate and speed. Environmental motion includes weather, seasonal particles, windmills and smoke. |
+| Desktop | Expand to preview actual framing, use the position and scale sliders or Shift-drag and scroll. Reset View restores the opening composition. Collapse to resume object editing. |
+| World Data | Export the active season’s layout and terrain to local JSON. Import into the matching season. Validation precedes replacement and Undo reverses the import. Preferences and images stay local and separate. |
+
+**src/settings.js** builds the accordion, handles files and creates weather particles only on demand. **src/main.js** coordinates the desktop preview, lighting, motion and idle rendering. **macos/main.swift** supplies native file panels and wallpaper access.
+
+24 automated tests passed, including local lighting transitions and undoable import. The browser preview covered the settings layout, night lighting, window glow and restoring defaults. The signed arm64 build passed the isolated native check for menu contents, saved lighting, gradient and rain after reload, rotation, pause and desktop input flags. Manual verification remains for native file dialogs and individual macOS wallpaper providers.

@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {random,V,pi} from './models.js';
+import {defaults,settings,darkness,weather} from './settings.js';
+import {random,V,pi,glow} from './models.js';
 import {storage,serialize,restore} from './saves.js';
 import {Orbit} from './orbit.js';
 import {seasons} from './seasons.js';
@@ -16,7 +17,7 @@ function night(w,h,ratio) {
   const el=$('#stars'),ctx=el.getContext('2d'),rand=random(817);
   el.width=w*ratio;el.height=h*ratio;
   el.style.width=w+'px';el.style.height=h+'px';ctx.scale(ratio,ratio);
-  for(let i=0;i<w*h/2060;i++){
+  for(let i=0;i<w*h/2060*p.density/100;i++){
     const x=rand(0,w),y=rand(0,h),r=rand()**4*1.04+.31;
     const warm=rand()<.28;
     ctx.fillStyle=warm?'#ffe1a6':'#d5e4ff';
@@ -28,6 +29,7 @@ function night(w,h,ratio) {
       ctx.fillStyle=light;ctx.fillRect(x-9,y-9,18,18);
     }
   }
+  if(!p.density)return;
   for(const [u,v,r] of [[.144,.32,5],[.234,.69,3.9],[.086,.79,2.9],[.324,.15,3.2],[.716,.233,4],[.86,.673,5],[.788,.846,2.9],[.922,.358,3.4],[.374,.825,3],[.666,.59,2.4],[.563,.098,2.9],[.295,.44,2.7]]){
     ctx.save();ctx.translate(w*u,h*v);ctx.globalAlpha=.84;
     ctx.fillStyle=r>=4?'#ffdfa0':'#e4eaff';ctx.shadowBlur=10;ctx.shadowColor=ctx.fillStyle;
@@ -52,7 +54,8 @@ const rim=new T.DirectionalLight(0xffefbb,2.6);
 rim.position.set(5,9,-11);
 const fill=new T.DirectionalLight(0xc7e6ff,1.31);
 fill.position.set(7,-6,3);
-scene.add(sunlight,rim,fill,new T.HemisphereLight(0xfff4fb,0xb6caff,1.58));
+const ambient=new T.HemisphereLight(0xfff4fb,0xb6caff,1.58);
+scene.add(sunlight,rim,fill,ambient);
 const planet=new Planet(world);
 const orbit=new Orbit(),rotation=$('#rotation');
 let press=null,carrying=false;
@@ -76,6 +79,8 @@ function saveError(error){
   $('#save-error').hidden=false;
 }
 const store=storage(WALLPAPER,saveError);
+const p={...defaults,...store.read('settings')};
+let dusk=darkness(p.lighting),environmentTime=0,desktopPhoto='';
 const savedSeason=store.read('active');
 let season=Object.hasOwn(seasons,savedSeason)?savedSeason:'Summer';
 function saveWorld(){
@@ -117,6 +122,69 @@ loadWorld();
 const edit=editor(planet,world,camera,canvas,()=>{changed=true;wake()},()=>{
   if(WALLPAPER)window.webkit.messageHandlers.finish.postMessage(null);
 },n=>{spin.identity();orbit.setTop(n);rotation.value=orbit.mode;busy()},switchSeason);
+function redraw(){changed=true;wake()}
+function sky(){
+  const el=$('#sky'),space=p.background==='Space';
+  $('#stars').hidden=!space;
+  $('#stars').style.opacity=Math.min(1,p.brightness/100);
+  $('#stars').style.filter=p.brightness<=100?'':'brightness('+p.brightness+'%)';
+  el.style.background='';
+  const image=p.background==='Image'?store.read('image'):desktopPhoto;
+  if(p.background==='Solid')el.style.background=p.color;
+  else if(p.background==='Gradient')el.style.background='linear-gradient(145deg,'+p.color+','+p.end+')';
+  else if(!space&&image)el.style.background='center / cover no-repeat url("'+image+'")';
+  else if(!space)$('#notice').textContent=p.background==='Image'?'Choose an image':'Wallpaper unavailable';
+}
+function updateSettings(id){
+  if(['background','color','end','brightness','defaults'].includes(id)){
+    sky();
+    if(WALLPAPER&&p.background==='macOS wallpaper')window.webkit.messageHandlers.desktopImage.postMessage(null);
+  }
+  if(['density','defaults'].includes(id))resize();
+  autoSpeed=p.auto?({Slow:1,Normal:3,Fast:6})[p.speed]:0;
+  autoLast=null;
+  if(['weather','defaults'].includes(id))weather(p.weather);
+  for(const a of $('#particles').getAnimations({subtree:true})){
+    if(paused||reduced||p.pause||!p.environment)a.pause();else a.play();
+  }
+  redraw();
+}
+let editorScale=1;
+const prefs=settings(p,store,planet,{
+  season:()=>season,update:updateSettings,reset,view:()=>desktopView||{cx,cy,scale:targetZoom},
+  imported:()=>{edit.clear();redraw()},
+  preview(on){
+    if(WALLPAPER&&desktopView){
+      if(on){editorScale=targetZoom;position(desktopView.cx,desktopView.cy);targetZoom=zoom=desktopView.scale}
+      else {position(.5,.5);targetZoom=zoom=editorScale}
+    }
+    redraw();
+  },
+  adjust(values){
+    const view={cx,cy,scale:targetZoom,...values};
+    position(view.cx,view.cy);targetZoom=view.scale;
+    desktopChanged();redraw();
+  }
+});
+function desktopChanged(){
+  if(prefs.adjusting){
+    if(desktopView)Object.assign(desktopView,{cx,cy,scale:targetZoom});
+    prefs.sync();
+  }
+  scheduleView();
+}
+function illuminate(ms){
+  const goal=darkness(p.lighting);
+  dusk+= (goal-dusk)*(reduced?1:1-Math.exp(-ms*.006));
+  if(Math.abs(goal-dusk)<.001)dusk=goal;
+  glow.value=dusk;
+  sunlight.intensity=2.95-2.35*dusk;rim.intensity=2.6-1.43*dusk;
+  fill.intensity=1.31-.68*dusk;ambient.intensity=1.58-1.06*dusk;
+  sunlight.color.setHex(0xffedc9).lerp(moon,dusk);
+  rim.color.setHex(0xffefbb).lerp(moon,dusk);
+  return dusk!==goal;
+}
+const moon=new T.Color(0x819dff);
 rotation.onchange=()=>{
   spin.identity();
   if(rotation.value==='Orbit')orbit.top.set(0,1,0).applyQuaternion(target.clone().invert());
@@ -125,14 +193,17 @@ rotation.onchange=()=>{
 };
 window.addEventListener('pagehide',flush);
 if(WALLPAPER){
-  motion.onchange=()=>{reduced=motion.matches;changed=true;wake()};
   window.orbit={
     flush,saveError,
+    desktopImage(data){
+      desktopPhoto=data?'data:image/jpeg;base64,'+data:'';
+      if(p.background==='macOS wallpaper'){sky();if(data)$('#notice').textContent=''}
+    },
     get orientation(){return world.quaternion.toArray()},
-    power(stop,eco,speed=autoSpeed){
-      if(stop||paused||speed!==autoSpeed)autoLast=null;
-      autoSpeed=speed;
+    power(stop,eco){
+      if(stop||paused)autoLast=null;
       paused=stop;lowPower=eco;
+      updateSettings('power');
       if(stop){clearTimeout(timer);cancelAnimationFrame(pending);pending=0}
       else {changed=true;wake()}
     },
@@ -172,19 +243,25 @@ function frame(now){
   pending=0;
   if(paused)return;
   const ms=Math.min(50,now-last);
-  const active=changed||pointers.size||Math.abs(zoom-targetZoom)>.0001||world.quaternion.angleTo(target)>.0001||spin.angleTo(identity)>.0001;
+  const transition=illuminate(ms);
+  const active=transition||changed||pointers.size||Math.abs(zoom-targetZoom)>.0001||world.quaternion.angleTo(target)>.0001||spin.angleTo(identity)>.0001;
   // Pace idle renders against a deadline, avoiding timer + vsync drift.
   const interval=1000/(lowPower?12:30);
-  if(!active&&reduced)return;
+  const still=reduced||p.pause;
+  if(!active&&(still||(!p.environment&&(!p.animals||edit.enabled)&&(!autoSpeed||edit.enabled)))){
+    if(p.lighting==='Automatic')timer=setTimeout(redraw,30000);
+    return;
+  }
   const due=active||now+2>=nextFrame;
   if(due)nextFrame=active||Math.abs(now-nextFrame)>interval?now+interval:nextFrame+interval;
   if(lowPower&&!active)timer=setTimeout(wake,Math.max(0,nextFrame-now-18));
   else wake();
   if(!due)return;
-  if(autoSpeed&&!reduced&&!edit.enabled){
+  if(autoSpeed&&!still&&!edit.enabled&&!pointers.size){
     if(autoLast!==null)orbit.advance(world.quaternion,Math.min(.15,(now-autoLast)/1000),autoSpeed);
     autoLast=now;
   }else autoLast=null;
+  if(p.environment&&!still)environmentTime+=Math.min(.15,(now-last)*.001);
   last=now;
   const follow=1-Math.exp(-ms*.019);
   if(!pointers.size){
@@ -202,7 +279,7 @@ function frame(now){
   camera.fov=360/pi*Math.atan(canvas.clientHeight*scale/(2*camera.position.z));
   camera.updateProjectionMatrix();
   document.body.classList.toggle('close',radius*zoom>innerHeight*.304);
-  planet.tick(reduced?1:now*.001,reduced||edit.enabled);
+  planet.tick(reduced?1:environmentTime,still||!p.animals||edit.enabled,now*.001);
   if(WALLPAPER)window.orbit.sample?.(now,planet.batch.geometry.attributes.position.version);
   edit.update(active);
   renderer.render(scene,camera);changed=false;
@@ -218,14 +295,15 @@ function rotate(dx,dy){
   busy();
 }
 function zoomBy(f){
-  targetZoom=T.MathUtils.clamp(targetZoom*f,.55,3.2);busy();
+  targetZoom=T.MathUtils.clamp(targetZoom*f,.55,3.2);desktopChanged();busy();
 }
 function reset(){
   scheduleView();
   orbit.top.set(0,1,0);rotation.value=orbit.mode="Orbit";
   spin.identity();target.identity();targetZoom=1;changed=true;
+  if(desktopView)Object.assign(desktopView,{cx:.5,cy:.5,scale:1});
+  position(.5,.5);prefs.sync();
   if(WALLPAPER){
-    position(.5,.5);
     if(paused){
       zoom=1;world.quaternion.identity();
       paused=false;frame(performance.now());window.orbit.power(true,lowPower);
@@ -239,8 +317,8 @@ const distance=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-
 main.onpointerdown=e=>{
   if(e.button!==0)return;
   main.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  movingPlanet=WALLPAPER&&!edit.enabled&&e.shiftKey;
-  if(edit.enabled){
+  movingPlanet=prefs.adjusting&&e.shiftKey;
+  if(edit.enabled&&!prefs.adjusting){
     press=pointers.size===1?{x:e.clientX,y:e.clientY}:null;
     if(!press){edit.drop(false);carrying=false;edit.drag(true)}
     target.copy(world.quaternion);
@@ -259,7 +337,7 @@ main.onpointermove=e=>{
   const before=pointers.size===2?distance():0;
   const x=(e.clientX-p.x)/(radius*zoom),y=(e.clientY-p.y)/(radius*zoom);
   p.x=e.clientX;p.y=e.clientY;
-  if(movingPlanet){scheduleView();position(cx+x*radius*zoom/innerWidth,cy+y*radius*zoom/innerHeight);return}
+  if(movingPlanet){position(cx+x*radius*zoom/innerWidth,cy+y*radius*zoom/innerHeight);desktopChanged();return}
   if(before)zoomBy(distance()/before);
   else if(pointers.size===1){
     rotate(x,y);
@@ -298,6 +376,7 @@ document.onfullscreenchange=()=>{
 };
 $('#screen').onclick=fullscreen;
 window.onkeydown=e=>{
+  if(e.target.closest?.('#prefs')&&e.key!=='Escape')return;
   if(edit.key(e)||carrying)return;
   if((WALLPAPER||edit.enabled)&&e.key==="f")return;
   if(!WALLPAPER&&e.key==='e'&&!e.metaKey&&!e.ctrlKey&&!document.body.classList.contains('immersive'))edit.setEnabled(true);
@@ -308,5 +387,6 @@ window.onkeydown=e=>{
     Escape:()=>document.body.classList.remove('immersive')}[e.key];
   if(action){action();e.preventDefault()}
 };
+motion.onchange=()=>{reduced=motion.matches;updateSettings('power')};
 window.onresize=resize;
-resize();
+updateSettings('defaults');

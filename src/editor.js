@@ -326,7 +326,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     else if(id==='undo'||id==='redo'||(selected&&!draft))$(id).click();
     e.preventDefault();return true;
   }
-  return {setEnabled,click,key,hover,cancel,grab,carry,drop,get enabled(){return enabled},
+  return {clear:()=>select(null),setEnabled,click,key,hover,cancel,grab,carry,drop,get enabled(){return enabled},
     drag(value){dragging=value;if(value&&(draft||tool)){brush.visible=false;last=null;hovering=false;draw();controls();redraw()}},
     leave(){if((draft||tool)&&!held){brush.visible=false;last=null;hovering=false;draw();controls();redraw()}},
     update(viewChanged){if(viewChanged){project();showRing()}},

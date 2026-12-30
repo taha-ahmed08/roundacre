@@ -210,9 +210,9 @@ export class Planet {
     this.animateAnimals=life(this,clearance);
     this.land.reShade(items.flatMap(item=>item.shadows));
   }
-  tick(t,stop=false){
+  tick(t,stop=false,animalTime=t){
     this.weather?.tick(t);
-    this.animateAnimals(t,stop);
+    this.animateAnimals(animalTime,stop);
     for(const node of this.animated.children)node.userData.owner.asset.tick(node,t);
   }
   // Only the grabbed vertex range changes during a drag. Keep both the

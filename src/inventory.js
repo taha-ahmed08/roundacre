@@ -130,15 +130,20 @@ export function inventory(planet,choose,replace,switchSeason){
   }
   populate();
   function close(){
+    if(!$('prefs').hidden){
+      $('prefs').hidden=true;$('prefs').dispatchEvent(new Event('dismiss'));
+      $('settings').setAttribute('aria-expanded','false');
+    }
     drawer.hidden=menu.hidden=true;
     $('world').setAttribute('aria-expanded','false');$('build').setAttribute('aria-expanded','false');
   }
-  for(const [id,panel] of [['build',drawer],['world',menu]]){
+  for(const [id,panel] of [['build',drawer],['world',menu],['settings',$('prefs')]]){
     $(id).onclick=()=>{
       const open=panel.hidden;close();
       if(!open)return;
       choose(null);
       panel.hidden=false;$(id).setAttribute('aria-expanded','true');
+      if(id==='settings')panel.dispatchEvent(new Event('show'));
       if(id==='world')submenu();
       if(id==='build'){
         if(!ready){thumbnails(planet,entries);ready=true}
@@ -169,5 +174,5 @@ export function inventory(planet,choose,replace,switchSeason){
       },theme===planet.theme);
     }
   }
-  return {close,get open(){return !drawer.hidden||!menu.hidden}};
+  return {close,get open(){return !drawer.hidden||!menu.hidden||!$('prefs').hidden}};
 }

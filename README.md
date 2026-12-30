@@ -12,7 +12,7 @@ bash macos/build.sh
 open "build/Little Orbit.app"
 ```
 
-Open the globe menu and choose **Adjust Desktop…** to change the wallpaper framing. Drag to rotate, Shift-drag to reposition, and scroll to adjust size. Press **Esc** to restore click-through mode. Choose **Edit World…** to edit individual objects. Quit through the globe menu to reveal your existing wallpaper.
+Open the globe menu and choose **Edit World → Settings → Desktop** to change the wallpaper framing. Drag to rotate, Shift-drag to reposition, and scroll to adjust size. Click Done to restore click-through mode. Settings also includes backgrounds, lighting, weather, motion and local world import/export. Quit through the globe menu to reveal your existing wallpaper.
 
 The local build targets the primary display and saves adjustments locally. Run `node --test tests/world.test.js` for the spherical editing tests. See [PROJECT.md](PROJECT.md) for limitations and test instructions.
 
@@ -22,7 +22,7 @@ Download or clone the repository and open **index.html** in Safari or Chrome wit
 
 ## Edit the planet
 
-Choose **Edit World…** on macOS or **Edit world** in the browser. Drag empty terrain or the background to orbit and scroll to zoom. Click a prop to select it. Drag it directly and release on green to move it. A blocked drop returns it to its starting point.
+Choose **Edit World** on macOS or **Edit world** in the browser. Drag empty terrain or the background to orbit and scroll to zoom. Click a prop to select it. Drag it directly and release on green to move it. A blocked drop returns it to its starting point.
 
 - Open **Build** and choose a thumbnail from Buildings, Nature, Animals, Terrain or Decorations. Click to place on green. Keep clicking to place more copies, then press **Esc** to stop. Red means a location is blocked.
 - Under **Terrain**, drag with **Draw path** and **Erase path**. Each stroke is undoable. Drag from the star field to orbit while using a brush.

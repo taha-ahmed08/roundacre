@@ -1,0 +1,135 @@
+import {serialize,restore} from './saves.js';
+
+export const defaults={background:'Space',color:'#172742',end:'#563f69',density:100,brightness:100,
+  lighting:'Day',weather:'Off',animals:true,environment:true,pause:false,auto:false,speed:'Slow'};
+export function darkness(mode,date=new Date()){
+  if(mode!=='Automatic')return mode==='Night'?1:0;
+  const h=date.getHours()+date.getMinutes()/60+date.getSeconds()/3600;
+  const x=Math.min(1,Math.max(0,(Math.abs(h-12)-5)/2));
+  return x*x*(3-2*x);
+}
+
+export function settings(p,store,planet,api){
+  const $=id=>document.getElementById(id),panel=$('prefs'),sections=panel.querySelector('.sections');
+  const fields={},desktop=['cx','cy','scale'];
+  let group,adjusting=false;
+  function section(title){
+    group=document.createElement('details');
+    group.innerHTML='<summary>'+title+'</summary>';
+    sections.append(group);
+    group.ontoggle=()=>{
+      if(groupOpen(title))for(const d of sections.children)if(d!==groupOpen(title))d.open=false;
+      preview();
+    };
+  }
+  function groupOpen(title){
+    return [...sections.children].find(d=>d.open&&d.firstChild.textContent===title);
+  }
+  function preview(){
+    const next=!panel.hidden&&!!groupOpen('Desktop');
+    if(next!==adjusting){adjusting=next;api.preview(next)}
+    sync();
+  }
+  function sync(){
+    const view=api.view();
+    for(const [id,input] of Object.entries(fields)){
+      if(input.type==='checkbox')input.checked=p[id];
+      else input.value=desktop.includes(id)?Math.round(view[id]*100):p[id];
+    }
+    fields.color.parentElement.hidden=!['Solid','Gradient'].includes(p.background);
+    fields.end.parentElement.hidden=p.background!=='Gradient';
+    upload.hidden=p.background!=='Image';
+    fields.speed.disabled=!p.auto;
+    for(const id of ['density','brightness'])fields[id].parentElement.hidden=p.background!=='Space';
+  }
+  function field(id,label,type='checkbox'){
+    const row=document.createElement('label');
+    row.textContent=label;
+    const menu=Array.isArray(type),input=document.createElement(menu?'select':'input');
+    if(menu)for(const choice of type)input.add(new Option(choice,choice));
+    else if(typeof type==='number')Object.assign(input,{type:'range',min:id==='scale'?55:0,max:type});
+    else input.type=type;
+    input.id=id;fields[id]=input;row.append(input);group.append(row);
+    input.oninput=()=>{
+      if(desktop.includes(id)){api.adjust({[id]:+input.value/100});return}
+      p[id]=input.type==='checkbox'?input.checked:input.type==='range'?+input.value:input.value;
+      apply(id);
+    };
+  }
+  function apply(id){
+    sync();api.update(id);store.write('settings',p);
+  }
+  function button(label,action){
+    const b=document.createElement('button');b.textContent=label;b.onclick=action;group.append(b);return b;
+  }
+  function file(label,accept,action){
+    const picker=document.createElement('input');
+    picker.type='file';picker.accept=accept;picker.hidden=true;group.append(picker);
+    picker.onchange=async()=>{
+      const f=picker.files[0];if(!f)return;
+      try{await action(f)}catch(e){$('notice').textContent=e.message||'Could not read file'}
+      picker.value='';
+    };
+    return button(label,()=>picker.click());
+  }
+  section('Background');
+  field('background','Style',['Space','Solid','Gradient','Image',...(WALLPAPER?['macOS wallpaper']:[])]);
+  field('color','Colour','color');field('end','Second colour','color');
+  const upload=file('Choose image…','image/png,image/jpeg,image/webp',async f=>{
+    const image=new Image();image.src=URL.createObjectURL(f);
+    try{
+      await image.decode();
+      const canvas=document.createElement('canvas'),scale=Math.min(1,2560/Math.max(image.width,image.height));
+      canvas.width=image.width*scale;canvas.height=image.height*scale;
+      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+      if(store.write('image',canvas.toDataURL('image/jpeg',.88)))apply('background');
+    }finally{URL.revokeObjectURL(image.src)}
+  });
+  field('density','Star density',200);field('brightness','Brightness',200);
+  section('Lighting');field('lighting','Light',['Day','Night','Automatic']);
+  section('Environment');field('weather','Weather',['Off','Rain','Snow','Falling leaves']);
+  section('Motion');field('animals','Animals');field('environment','Environment');
+  field('pause','Pause Animation');field('auto','Auto-Rotate');field('speed','Rotation Speed',['Slow','Normal','Fast']);
+  section('Desktop');
+  group.insertAdjacentHTML('beforeend','<small>Shift-drag to move · Drag to rotate · Scroll to scale</small>');
+  field('cx','Horizontal',100);field('cy','Vertical',100);field('scale','Scale',320);
+  button('Reset View',()=>{api.reset();sync()});
+  section('World Data');
+  group.insertAdjacentHTML('beforeend','<small>Import replaces the active season. Undo restores your previous layout.</small>');
+  button('Export…',()=>{
+    const text=JSON.stringify({season:api.season(),world:serialize(planet)});
+    if(WALLPAPER)window.webkit.messageHandlers.exportWorld.postMessage(text);
+    else{
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+      a.download='Little Orbit '+api.season()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    }
+  });
+  file('Import…','.json,application/json',async f=>{
+    const data=JSON.parse(await f.text());
+    if(data.season!==api.season())throw Error('Choose the matching season first.');
+    restore(planet,data.world,true);api.imported();$('notice').textContent='Imported';
+  });
+  $('defaults').onclick=()=>{Object.assign(p,defaults);api.reset();apply('defaults');$('notice').textContent='Defaults restored'};
+  panel.addEventListener('show',()=>{$('notice').textContent='';preview()});
+  panel.addEventListener('dismiss',preview);
+  sync();
+  return {sync,get adjusting(){return adjusting}};
+}
+
+// Only create particles when a weather effect is enabled.
+export function weather(name){
+  const layer=document.querySelector('#particles');
+  layer.replaceChildren();
+  if(name==='Off')return;
+  const rain=name==='Rain',snow=name==='Snow';
+  for(let i=0;i<(rain?76:snow?54:26);i++){
+    const bit=document.createElement('i');
+    const duration=(rain?1.6:snow?12:9)*(1+Math.random()*.6);
+    Object.assign(bit.style,{left:Math.random()*110+'%',width:rain?'1px':snow?'4px':'9px',
+      height:rain?'18px':snow?'4px':'5px',borderRadius:rain?'1px':snow?'50%':'80% 5%',
+      background:rain?'#bbdeff':snow?'white':i%2?'#ffb341':'#d96d32',opacity:.18+Math.random()*.38});
+    bit.animate([{transform:'translate(0,-3vh) rotate(6deg)'},{transform:'translate(-10vw,104vh) rotate('+(rain?6:540)+'deg)'}],
+      {duration:duration*1000,delay:-Math.random()*duration*1000,iterations:Infinity});
+    layer.append(bit);
+  }
+}
