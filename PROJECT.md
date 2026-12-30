@@ -46,7 +46,7 @@ Run the following in a logged-in graphical session after building. Quit any runn
 
 On arm64 macOS 26.6.2, compilation and local signature verification passed. The native check confirmed primary-screen bounds, desktop ordering below icons, input flags before and after editing, WebGL 2 with no reported GL error, hidden browser UI, rendered center pixels and a stable frame count during pause. The launched wallpaper surface was visually inspected.
 
-Only the primary display is targeted. The app requests all Spaces, but full-screen apps, Show Desktop, Stage Manager and lock screens can obscure it. The app runs until quit. M4 restores adjustments at relaunch. Distribution signing, notarization and login startup are outside M1.
+M1 originally targeted the primary display. See M7.1 for display selection. The app requests all Spaces, but full-screen apps, Show Desktop, Stage Manager and lock screens can obscure it. The app runs until quit. M4 restores adjustments at relaunch. Distribution signing, notarization and login startup are outside M1.
 
 Manual checks still include Finder icon dragging, Dock interactions, edit gestures, switching Spaces, sleep/wake and display changes. CPU, GPU and battery impact have not been benchmarked. Other macOS versions and Intel builds are unverified.
 
@@ -133,7 +133,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
 | M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
 | M6 | Deferred until after v1.0 | Asset expansion |
-| M7 | Awaiting approval | Performance and stability |
+| M7 / M7.1 | Awaiting approval | Performance, stability, multiple displays, local weather and world generation |
 
 ## M4 checkpoints
 
@@ -214,4 +214,15 @@ The populated Summer rebuild benchmark averaged **41.1 → 10.4 ms** including *
 
 - **Automated** — 27 Node tests passed, covering approved buffers, object edits, strokes, rotation, settings, animation, malformed records and export/import round trips with undo across all seasons.
 - **Native** — Local signature and `--check` passed. Tests include seasonal save reload, deliberately damaged Summer data, editor controls, WebGL pixels, pause, desktop ordering and click-through. With two screens attached, the window targeted the primary, resized and restored bounds. The test hid and reopened the window and simulated sleep/wake and inactive-session notifications, checking frame suspension and recovery. It asserted all-Spaces and stationary flags.
-- **Manual validation still required** — Physical sleep and unlock, switching Spaces and Mission Control, full-screen coverage, monitor hot-plug and primary-display reassignment, Finder and Dock interaction, file picker workflows and sustained battery measurements. The wallpaper remains primary-display only.
+- **Manual validation still required** — Full-screen coverage, monitor hot-plug and primary-display reassignment, Finder and Dock interaction, file picker workflows and sustained battery measurements. M7.1 adds secondary display support.
+
+## M7.1 displays, weather and generation
+
+- **Desktop** offers Primary Display (default), a named screen or All Displays. In All Displays, choose **Adjust** to edit one screen’s framing. Display UUIDs key independent positions and scales per season. A disconnected selected screen falls back to primary until it returns. AppKit reconciles windows on screen and Space changes.
+- The editor owns saves. Additional desktop-level, click-through WebKit windows receive committed changes and have independent occlusion handling. Each extra display adds a renderer and memory cost. Animation clocks are local, so frames need not match exactly.
+- **src/weather.js** uses one depth-tested batch in planet coordinates. Rain and snow fall radially to the sampled terrain. Leaves drift beside trees and require vegetation. Weather shares the environment clock and power controls.
+- **src/generate.js** lays out a homestead or compact village facing an editable winding lane and connected approaches. It reuses the approved lakes and changes planting pockets, gardens, groves and seasonal herds. Randomization remains one undoable operation.
+
+**Manual results** — The user confirmed physical sleep/wake, Mission Control and switching Spaces on M7. Physical cable hot-plug, changing the system primary and repeating those gestures with multiple wallpaper windows remain manual checks.
+
+**Automated results** — 29 tests passed including eight seeds per season, connected approaches, undo, weather direction and vegetation dependence. The rebuilt signed app passed the native check on two connected screens. It exercised primary, all and specific display modes, secondary WebGL rendering, click-through flags, 100% and 75% independent scales, a shared switch to Spring, window resizing and simulated sleep/session recovery.

@@ -1,7 +1,7 @@
 import {extend} from './drawing.js';
 import {fenceRun,boardwalk} from './fence.js';
 import {inventory} from './inventory.js';
-import {generate} from './generate.js';
+import {randomize} from './generate.js';
 import * as T from 'three';
 import {pose,moveTo,turnBy,geometryFor} from './world.js';
 import {V,paint} from './models.js';
@@ -306,7 +306,8 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     dialog.returnValue='cancel';
     dialog.onclose=()=>{
       if(dialog.returnValue!=='yes'||!enabled)return;
-      planet.commit(blank?[]:starter?planet.starter:generate(planet),blank);
+      if(blank||starter)planet.commit(blank?[]:planet.starter,blank);
+      else randomize(planet);
       select(null);
     };
     dialog.showModal();

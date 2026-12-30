@@ -546,3 +546,43 @@ test('all seasons export, import, undo and reject damaged terrain without mutati
     world.undo();assert.equal(world.items.length,0);
   }
 });
+
+import {precipitation} from '../src/weather.js';
+import {randomize} from '../src/generate.js';
+test('local precipitation falls radially, follows rotations and leaves require vegetation',()=>{
+  world.configure('Autumn');
+  for(const type of ['Rain','Snow','Falling leaves']){
+    const effect=precipitation(world,type),pos=effect.node.geometry.attributes.position;
+    assert.equal(effect.node.parent,world.world);
+    effect.tick(1);
+    const a=V().fromBufferAttribute(pos,0);
+    effect.tick(1.001);
+    const b=V().fromBufferAttribute(pos,0);
+    assert.ok(a.length()<14&&b.length()<a.length());
+    if(type!=='Falling leaves')assert.ok(a.angleTo(b)<.00001);
+    effect.dispose();assert.equal(effect.node.parent,null);
+  }
+  world.apply([],true);
+  assert.equal(precipitation(world,'Falling leaves'),null);
+});
+test('seeded homesteads and villages retain all four species and editable lanes',()=>{
+  for(const name of Object.keys(seasons)){
+    world.configure(name);
+    const counts=[];
+    for(const seed of [1,2,4,8,15,42,211,2026]){
+      const route=[],items=generate(world,seed,route);
+      const houses=items.filter(i=>i.asset.name==='Cottage');
+      counts.push(houses.length);
+      assert.ok(houses.length>=1&&houses.length<=4);
+      assert.ok(houses.every(h=>route.some(n=>n.distanceTo(h.up)<.01)));
+      assert.ok(items.length<850);
+      assert.deepEqual(new Set(items.map(i=>i.asset.name).filter(animal)),new Set(seasons[name].animals));
+    }
+    assert.ok(counts.includes(1)&&counts.some(n=>n>=3));
+    randomize(world,2);
+    assert.ok(world.terrain.path.some(d=>d<0));
+    const saved=serialize(world);
+    world.undo();world.redo();
+    assert.deepEqual(serialize(world),saved);
+  }
+});

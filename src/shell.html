@@ -97,8 +97,6 @@ body.holding main{cursor:grabbing}
 #workbench #defaults{white-space:nowrap}
 @media(max-width:500px){#tools button svg{width:15px}#workbench #tools button{padding:0 6px}#tools #world svg,#tools #build svg,#tools .line{display:none}}
 @media(min-width:850px){#workbench #prefs{position:absolute;bottom:58px;left:calc(50% + min(19vw, 50vw - 335px));max-height:76vh}}
-#particles{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-#particles i{position:absolute;top:0}
 #space{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 #space i{position:absolute;display:block}
 .glint{width:3px;height:3px;margin:-1.5px;border-radius:50%;background:#fff8df;box-shadow:0 0 6px 2px #bad8ff}
@@ -116,7 +114,6 @@ body.holding main{cursor:grabbing}
 <canvas id="planet"></canvas>
 <div id="warning" hidden>Little Orbit needs a browser with WebGL 2 enabled.</div>
 </main>
-<div id="particles" aria-hidden="true"></div>
 <header>
 <svg id="logo" viewBox="0 0 44 42" aria-hidden="true">
  <circle cx="21" cy="22" r="12.5"/>

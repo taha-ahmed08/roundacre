@@ -1,6 +1,7 @@
 import * as T from 'three';
+import {precipitation} from './weather.js';
 import {spaceLayer,effects} from './space.js';
-import {readSettings,settings,darkness,weather} from './settings.js';
+import {readSettings,settings,darkness} from './settings.js';
 import {random,V,pi,glow} from './models.js';
 import {storage,serialize,restore,readView} from './saves.js';
 import {Orbit} from './orbit.js';
@@ -102,9 +103,18 @@ function saveWorld(){
   return !dirty;
 }
 planet.onChange=()=>{dirty=true;saveWorld()};
+let frames={},screenID=window.orbitScreen,defaultFrame;
+function framing(){
+  const f=frames[screenID];
+  if(f&&[f.cx,f.cy,f.scale].every(Number.isFinite)&&f.cx>=0&&f.cx<=1&&f.cy>=0&&f.cy<=1&&f.scale>=.55&&f.scale<=3.2)return f;
+  return defaultFrame;
+}
 function saveView(){
+  if(window.replica)return true;
   clearTimeout(saveTimer);
-  return store.write('view-'+season,{...(desktopView||{cx,cy,scale:targetZoom}),
+  const current=desktopView||{cx,cy,scale:targetZoom};
+  if(screenID)frames[screenID]={...current};
+  return store.write('view-'+season,{...current,frames,
     orientation:target.toArray(),top:orbit.top.toArray(),mode:orbit.mode});
 }
 function flush(){
@@ -119,11 +129,26 @@ function loadWorld(){
   if(data){
     try{restore(planet,data)}catch(error){recoveryError(error)}
   }
+  loadView();
+}
+function loadView(){
   const view=readView(store.read('view-'+season),recoveryError);
+  frames=view.frames&&typeof view.frames==='object'&&!Array.isArray(view.frames)?view.frames:{};
+  defaultFrame={cx:view.cx,cy:view.cy,scale:view.scale};
+  if(window.orbitScreens)for(const s of window.orbitScreens)frames[s.id]??={...defaultFrame};
   target.fromArray(view.orientation).normalize();world.quaternion.copy(target);
   orbit.top.fromArray(view.top).normalize();rotation.value=orbit.mode=view.mode;spin.identity();
-  if(desktopView)desktopView={cx:view.cx,cy:view.cy,scale:view.scale};
-  else {position(view.cx,view.cy);targetZoom=zoom=view.scale}
+  const f=framing();
+  if(desktopView)desktopView={...f};
+  else {position(f.cx,f.cy);targetZoom=zoom=f.scale}
+}
+function selectFrame(id){
+  if(!id||id===screenID)return;
+  saveView();screenID=id;
+  const f=framing();
+  if(desktopView)desktopView={...f};
+  if(!desktopView||prefs.adjusting){position(f.cx,f.cy);targetZoom=zoom=f.scale}
+  prefs.sync();redraw();
 }
 function switchSeason(name){
   if(!flush())return;
@@ -158,15 +183,11 @@ function updateSettings(id){
   else if(id in effects||id==='background'||id==='brightness')refreshSpace();
   autoSpeed=p.auto?({Slow:1,Normal:3,Fast:6})[p.speed]:0;
   autoLast=null;
-  if(['weather','defaults'].includes(id))weather(p.weather);
-  for(const a of $('#particles').getAnimations({subtree:true})){
-    if(paused||reduced||p.pause||!p.environment)a.pause();else a.play();
-  }
   redraw();
 }
 let editorScale=1;
 const prefs=settings(p,store,planet,{
-  season:()=>season,update:updateSettings,reset,view:()=>desktopView||{cx,cy,scale:targetZoom},
+  frame:selectFrame,season:()=>season,update:updateSettings,reset,view:()=>desktopView||{cx,cy,scale:targetZoom},
   imported:()=>{edit.clear();redraw()},
   preview(on){
     if(WALLPAPER&&desktopView){
@@ -212,6 +233,25 @@ window.addEventListener('pagehide',flush);
 if(WALLPAPER){
   window.orbit={
     flush,saveError,
+    screens(list,id){
+      window.orbitScreens=list;window.orbitScreen=id;
+      prefs.displays?.refresh(list);
+      if(!edit.enabled)selectFrame(id);
+    },
+    receive(key,value){
+      window.orbitFiles[key]=value;
+      if(key==='active'){season=store.read(key);loadWorld()}
+      else if(key===season)restore(planet,store.read(key));
+      else if(key==='view-'+season)loadView();
+      else if(key==='settings'){
+        const next=readSettings(store.read(key),recoveryError);
+        for(const id in next)if(next[id]!==p[id]){p[id]=next[id];updateSettings(id)}
+      }
+      else if(key==='image')sky();
+      redraw();
+    },
+    get season(){return season},
+    get weather(){return !!localWeather},
     desktopImage(data){
       desktopPhoto=data?'data:image/jpeg;base64,'+data:'';
       if(p.background==='macOS wallpaper'){sky();if(data)$('#notice').textContent=''}
@@ -228,6 +268,7 @@ if(WALLPAPER){
     get frames(){return renderer.info.render.frame},
     editWorld(){
       desktopView={cx,cy,scale:targetZoom};
+      prefs.displays?.refresh(window.orbitScreens);
       position(.5,.5);targetZoom=zoom=1;
       edit.setEnabled(true);
     },
@@ -239,7 +280,7 @@ if(WALLPAPER){
         targetZoom=zoom=desktopView.scale;
         desktopView=null;
       }
-      flush();
+      selectFrame(window.orbitScreen);flush();
       // Clear editor overlays before the native host can reapply manual pause.
       cancelAnimationFrame(pending);
       frame(performance.now());
@@ -258,6 +299,7 @@ function resize(){
     renderer.setSize(Math.min(w,dim),Math.min(h,dim));
   changed=true;wake();
 }
+let localWeather,weatherState,weatherName;
 function frame(now){
   pending=0;
   if(paused||contextLost)return;
@@ -268,7 +310,11 @@ function frame(now){
   const interval=1000/(lowPower?12:30);
   const still=reduced||p.pause;
   const animals=p.animals&&!edit.enabled&&planet.hasAnimals;
-  const scenery=p.environment&&(planet.weather||planet.animated.children.length);
+  if(weatherState!==planet.offsets||weatherName!==p.weather){
+    localWeather?.dispose();weatherState=planet.offsets;weatherName=p.weather;
+    localWeather=precipitation(planet,p.weather);
+  }
+  const scenery=p.environment&&(localWeather||planet.weather||planet.animated.children.length);
   if(!active&&(still||(!scenery&&!animals&&(!autoSpeed||edit.enabled)))){
     // A cleared world may have only background animation. Leave WebGL idle.
     if(!still&&p.environment&&animateSpace){
@@ -310,6 +356,7 @@ function frame(now){
     camera.updateProjectionMatrix();
     document.body.classList.toggle('close',radius*zoom>innerHeight*.304);
   }
+  localWeather?.tick(environmentTime);
   planet.tick(reduced?1:environmentTime,still||!p.animals||edit.enabled,now*.001);
   if(WALLPAPER)window.orbit.sample?.(now,planet.batch.geometry.attributes.position.version);
   edit.update(active);

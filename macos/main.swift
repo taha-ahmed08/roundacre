@@ -3,6 +3,7 @@ import WebKit
 
 final class OrbitWindow: NSWindow {
     var editing = false
+    var powerState: (Bool,Bool)?
     override var canBecomeKey: Bool { editing }
     override var canBecomeMain: Bool { editing }
 }
@@ -26,7 +27,70 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         if testing { return files.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
         return files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Little Orbit")
     }()
-    func installSaves() {
+    var display = "primary"
+    var mirrors: [String:OrbitWindow] = [:]
+    var pendingRecords: [String:[String:String]] = [:]
+    func identifier(_ screen: NSScreen) -> String {
+        let n = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! NSNumber).uint32Value
+        if let uuid = CGDisplayCreateUUIDFromDisplayID(n)?.takeRetainedValue() {
+            return CFUUIDCreateString(nil,uuid) as String
+        }
+        return String(n)
+    }
+    var targetScreen: NSScreen? {
+        NSScreen.screens.first(where: {identifier($0)==display}) ?? NSScreen.screens.first
+    }
+    var screenJSON: String {
+        let list = NSScreen.screens.enumerated().map { ["id":identifier($1),"name":"\($0+1) · \($1.localizedName)"] }
+        return String(decoding:try! JSONSerialization.data(withJSONObject:list),as:UTF8.self)
+    }
+    func layoutScreens() {
+        guard let primary = targetScreen else { return }
+        let id = identifier(primary)
+        let others = NSScreen.screens.filter { display == "all" && identifier($0) != id }
+        for (key,w) in mirrors where !others.contains(where:{identifier($0)==key}) {
+            mirrors[key] = nil
+            pendingRecords[key] = nil
+            if let v = w.contentView as? WKWebView {
+                v.navigationDelegate = nil
+                v.configuration.userContentController.removeAllScriptMessageHandlers()
+                v.stopLoading()
+            }
+            w.delegate = nil
+            w.close()
+        }
+        if window.frame != primary.frame { window.setFrame(primary.frame, display:true) }
+        if ready { web.evaluateJavaScript("orbit.screens(\(screenJSON),'\(id)')") }
+        for screen in others {
+            let key = identifier(screen)
+            if let w = mirrors[key] {
+                if w.frame != screen.frame { w.setFrame(screen.frame, display:true) }
+                continue
+            }
+            let w = OrbitWindow(contentRect:screen.frame,styleMask:.borderless,backing:.buffered,defer:false)
+            let v = WKWebView()
+            mirrors[key] = w
+            pendingRecords[key] = [:]
+            w.isReleasedWhenClosed = false
+            w.collectionBehavior = window.collectionBehavior
+            w.ignoresMouseEvents = true
+            w.hasShadow = false
+            w.level = desktop
+            w.contentView = v
+            w.delegate = self
+            v.navigationDelegate = self
+            v.configuration.userContentController.add(self,name:"desktopImage")
+            installSaves(v,key)
+            w.orderFrontRegardless()
+            let url = Bundle.main.url(forResource:"wallpaper",withExtension:"html")!
+            v.loadFileURL(url,allowingReadAccessTo:url)
+        }
+        power()
+    }
+    func send(_ v:WKWebView,_ key:String,_ value:String){
+        v.callAsyncJavaScript("orbit.receive(key,value)",arguments:["key":key,"value":value],in:nil,in:.page,completionHandler:nil)
+    }
+    func installSaves(_ view:WKWebView? = nil,_ mirror:String? = nil) {
         let files = FileManager.default
         var saved = [String:String]()
         let urls = (try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
@@ -39,8 +103,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             saved["settings"] = "{\"auto\":\(defaults.bool(forKey: "autoRotate")),\"speed\":\"\(speed)\"}"
         }
         let json = (try? JSONSerialization.data(withJSONObject: saved)) ?? Data("{}".utf8)
-        let script = "window.orbitFiles = " + String(decoding: json, as: UTF8.self)
-        let controller = web.configuration.userContentController
+        if mirror == nil, let record = saved["display"], let choice = try? JSONDecoder().decode(String.self,from:Data(record.utf8)) { display = choice }
+        let id = mirror ?? targetScreen.map(identifier) ?? ""
+        let script = "window.replica=\(mirror != nil);window.orbitScreens=\(screenJSON);window.orbitScreen='\(id)';window.orbitFiles = " + String(decoding: json, as: UTF8.self)
+        let controller = (view ?? web).configuration.userContentController
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
@@ -71,14 +137,14 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             catch { self.web.evaluateJavaScript("orbit.saveError()") }
         }
     }
-    func desktopImage() {
+    func desktopImage(_ view:WKWebView) {
         var jpeg: Data?
-        if let screen = NSScreen.screens.first, let url = NSWorkspace.shared.desktopImageURL(for: screen),
+        if let screen = view.window?.screen ?? targetScreen, let url = NSWorkspace.shared.desktopImageURL(for: screen),
            let image = NSImage(contentsOf: url), let tiff = image.tiffRepresentation,
            let pixels = NSBitmapImageRep(data: tiff) {
             jpeg = pixels.representation(using: .jpeg, properties: [.compressionFactor: 0.9])
         }
-        web.evaluateJavaScript("orbit.desktopImage('\(jpeg?.base64EncodedString() ?? "")')")
+        view.evaluateJavaScript("orbit.desktopImage('\(jpeg?.base64EncodedString() ?? "")')")
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -132,10 +198,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
 
     @objc func resize() {
-        if let primary = NSScreen.screens.first, primary.frame != window.frame {
-            window.setFrame(primary.frame, display: true)
-        }
-        power()
+        layoutScreens()
     }
 
     func wallpaper() {
@@ -154,7 +217,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }
-        if message.name == "desktopImage" { desktopImage(); return }
+        if message.name == "desktopImage" { desktopImage(message.webView ?? web); return }
+        guard message.webView === web else { return }
         if message.name == "exportWorld", worldMode, let data = message.body as? String { exportWorld(data); return }
         if message.name == "finish" { if worldMode { wallpaper() }; return }
         guard let body = message.body as? [String:String], let key = body["key"],
@@ -162,6 +226,15 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data(value.utf8).write(to: directory.appendingPathComponent(key + ".json"), options: .atomic)
+            if key == "display", let choice = try? JSONDecoder().decode(String.self,from:Data(value.utf8)) {
+                display = choice
+                layoutScreens()
+            } else {
+                for (id,w) in mirrors {
+                    if pendingRecords[id] != nil { pendingRecords[id]?[key] = value }
+                    else if let v = w.contentView as? WKWebView { send(v,key,value) }
+                }
+            }
         } catch { web.evaluateJavaScript("orbit.saveError()") }
     }
     @objc func startWorld() {
@@ -199,18 +272,39 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         guard ready else { return }
         let stop = asleep || locked || !window.isVisible || !window.isOnActiveSpace || !window.occlusionState.contains(.visible)
         let eco = ProcessInfo.processInfo.isLowPowerModeEnabled
+        for (id,w) in mirrors where pendingRecords[id] == nil {
+            let suspended = asleep || locked || !w.isOnActiveSpace || !w.occlusionState.contains(.visible)
+            if let state = w.powerState, state == (suspended,eco) { continue }
+            w.powerState = (suspended,eco)
+            (w.contentView as? WKWebView)?.evaluateJavaScript("orbit.power(\(suspended),\(eco))")
+        }
         if let previous = lastPower, previous == (stop, eco) { return }
         lastPower = (stop, eco)
         web.evaluateJavaScript("orbit.power(\(stop),\(eco))")
     }
     @objc func quit() { NSApp.terminate(nil) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView !== web {
+            guard let id = mirrors.first(where:{$0.value.contentView === webView})?.key else { return }
+            pendingRecords[id] = [:]
+            installSaves(webView,id)
+            webView.reload()
+            return
+        }
         ready = false
         wallpaper()
         installSaves()
         webView.reload()
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView !== web {
+            guard let id = mirrors.first(where:{$0.value.contentView === webView})?.key else { return }
+            mirrors[id]?.powerState = nil
+            let updates = pendingRecords.removeValue(forKey:id) ?? [:]
+            for (key,value) in updates { send(webView,key,value) }
+            power()
+            return
+        }
         web.evaluateJavaScript("typeof orbit === 'object' && !!document.querySelector('#planet').getContext('webgl2')") { result, error in
             guard result as? Bool == true else {
                 self.window.orderOut(nil)
@@ -302,7 +396,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                document.querySelector('#rotation').closest('details').querySelector('summary').textContent!=='Rotation' ||
                document.querySelector('#space').children.length!==0 ||
                document.querySelector('#lighting').value!=='Night' ||
-               document.querySelector('#particles').children.length===0 ||
+               !orbit.weather ||
                document.querySelector('#background').value!=='Gradient')return null;
             document.querySelector('#defaults').click();
             const has = selector=>!!document.querySelector('#space '+selector);
@@ -386,11 +480,63 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
     // Exercise the same handlers as system notifications without changing
     // the user's power state, display configuration or active Space.
+    func checkDisplays(){
+        guard NSScreen.screens.count > 1 else { finishChecks(); return }
+        let second = NSScreen.screens[1], key = identifier(second)
+        startWorld()
+        web.evaluateJavaScript("""
+        (()=>{
+          const choose=(id,value)=>{
+            const el=document.getElementById(id);el.value=value;el.dispatchEvent(new Event('change'))
+          };
+          choose('display','all');
+          document.querySelector('#settings').click();
+          document.querySelector('#framing').closest('details').open=true;
+        })()
+        """)
+        DispatchQueue.main.asyncAfter(deadline:.now()+1.6){
+            guard let w=self.mirrors[key],let v=w.contentView as? WKWebView,w.frame==second.frame,
+                  w.ignoresMouseEvents,!w.canBecomeKey,w.level==self.desktop else { print("Mirror window failed");exit(1) }
+            self.web.evaluateJavaScript("""
+            (()=>{
+              const framing=document.querySelector('#framing');
+              framing.value='\(key)';framing.dispatchEvent(new Event('change'));
+              const scale=document.querySelector('#scale');
+              scale.value='75';scale.dispatchEvent(new Event('input'));
+              orbit.flush();
+              const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
+              click('World');click('Choose World');click('Spring');
+            })()
+            """)
+            DispatchQueue.main.asyncAfter(deadline:.now()+1){
+                v.evaluateJavaScript("""
+                (()=>{
+                  const frames=JSON.parse(orbitFiles['view-Summer']).frames;
+                  return orbit.frames>0 && orbit.season==='Spring' && document.querySelector('#planet').getContext('webgl2').getError()===0 &&
+                    frames[orbitScreen].scale===.75 && frames[orbitScreens[0].id].scale===1 &&
+                    document.querySelector('#workbench').hidden;
+                })()
+                """) { ok,error in
+                    guard ok as? Bool == true else { print("Display sync failed",error as Any);exit(1) }
+                    self.web.evaluateJavaScript("document.querySelector('#display').value='\(key)';document.querySelector('#display').dispatchEvent(new Event('change'))")
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.65){
+                        guard self.window.frame==second.frame,self.mirrors.isEmpty else { print("Display targeting failed");exit(1) }
+                        self.wallpaper()
+                        print("All Displays, independent framing, season sync and specific display passed")
+                        self.finishChecks()
+                    }
+                }
+            }
+        }
+    }
+    func finishChecks(){
+        try? FileManager.default.removeItem(at: directory)
+        exit(0)
+    }
     func checkLifecycle(_ step: Int = 0) {
         if step == 3 {
             print("Sleep, inactive session and hidden window recovery passed")
-            try? FileManager.default.removeItem(at: directory)
-            exit(0)
+            checkDisplays();return
         }
         if step == 0 {
             web.evaluateJavaScript("document.querySelector('#pause').click()")

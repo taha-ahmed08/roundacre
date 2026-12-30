@@ -95,6 +95,7 @@ export function settings(p,store,planet,api){
   section('Motion');field('animals','Animals');field('environment','Environment');
   field('pause','Pause Animation');field('auto','Auto-Rotate');field('speed','Rotation Speed',['Slow','Normal','Fast']);
   section('Desktop');
+  const displays=WALLPAPER&&!window.replica?displayControls(group,store,api):null;
   group.insertAdjacentHTML('beforeend','<small>Shift-drag to move · Drag to rotate · Scroll to scale</small>');
   field('cx','Horizontal',100);field('cy','Vertical',100);field('scale','Scale',320);
   button('Reset View',()=>{api.reset();sync()});
@@ -113,29 +114,11 @@ export function settings(p,store,planet,api){
     if(data.season!==api.season())throw Error('Choose the matching season first.');
     restore(planet,data.world,true);api.imported();$('notice').textContent='Imported';
   });
-  $('defaults').onclick=()=>{Object.assign(p,defaults);api.reset();apply('defaults');$('notice').textContent='Defaults restored'};
+  $('defaults').onclick=()=>{Object.assign(p,defaults);displays?.reset();api.reset();apply('defaults');$('notice').textContent='Defaults restored'};
   panel.addEventListener('show',()=>{$('notice').textContent='';preview()});
   panel.addEventListener('dismiss',preview);
   sync();
-  return {sync,get adjusting(){return adjusting}};
-}
-
-// Only create particles when a weather effect is enabled.
-export function weather(name){
-  const layer=document.querySelector('#particles');
-  layer.replaceChildren();
-  if(name==='Off')return;
-  const rain=name==='Rain',snow=name==='Snow';
-  for(let i=0;i<(rain?76:snow?54:26);i++){
-    const bit=document.createElement('i');
-    const duration=(rain?1.6:snow?12:9)*(1+Math.random()*.6);
-    Object.assign(bit.style,{left:Math.random()*110+'%',width:rain?'1px':snow?'4px':'9px',
-      height:rain?'18px':snow?'4px':'5px',borderRadius:rain?'1px':snow?'50%':'80% 5%',
-      background:rain?'#bbdeff':snow?'white':i%2?'#ffb341':'#d96d32',opacity:.18+Math.random()*.38});
-    bit.animate([{transform:'translate(0,-3vh) rotate(6deg)'},{transform:'translate(-10vw,104vh) rotate('+(rain?6:540)+'deg)'}],
-      {duration:duration*1000,delay:-Math.random()*duration*1000,iterations:Infinity});
-    layer.append(bit);
-  }
+  return {sync,displays,get adjusting(){return adjusting}};
 }
 
 export function readSettings(saved,report){
@@ -154,4 +137,30 @@ export function readSettings(saved,report){
     else report(new Error('Invalid setting: '+key));
   }
   return result;
+}
+// The editor is the only writer. Other screens consume committed records.
+export function displayControls(group,store,api){
+  let screens=window.orbitScreens,choice=store.read('display')||'primary';
+  let framing;
+  function row(title){
+    const label=document.createElement('label'),select=document.createElement('select');
+    label.append(title,select);group.append(label);return select;
+  }
+  const output=row('Display'),target=row('Adjust');
+  output.id='display';target.id='framing';
+  function sync(){
+    const options=()=>screens.map(s=>new Option(s.name,s.id));
+    output.replaceChildren(new Option('Primary Display','primary'),...options(),new Option('All Displays','all'));
+    output.value=choice;
+    if(!output.value)output.value='primary';
+    target.replaceChildren(...options());
+    target.parentElement.hidden=choice!=='all';
+    if(!screens.some(s=>s.id===framing)||choice!=='all')framing=screens.find(s=>s.id===choice)?.id||screens[0].id;
+    target.value=framing;
+  }
+  output.onchange=()=>{choice=output.value;sync();api.frame(framing);store.write('display',choice)};
+  target.onchange=()=>{framing=target.value;api.frame(framing)};
+  sync();
+  return {reset(){output.value='primary';output.onchange()},
+    refresh(list){screens=list;sync();api.frame(framing)}};
 }
