@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Little Orbit</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0a1020">
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;background:#080d1b;color:#faf2df;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main,#stars,#sky{position:fixed;inset:0}
+main{cursor:grab;overflow:hidden}
+main:active{cursor:grabbing}
+#sky{background:radial-gradient(ellipse 57% 80% at 51% 49%,#294869 0%,#15223c 42%,#0d1428 73%,#080d1b 100%)}
+#planet{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}
+header,footer{position:fixed;display:flex;align-items:center;pointer-events:none;transition:opacity .5s}
+header{left:2.7vw;right:2.7vw;top:3.8vh;gap:12px}
+h1{margin:0 auto 0 0;font:normal 25px/1.2 Georgia,serif;letter-spacing:-.6px}
+#logo{color:#f6d598;width:42px;height:40px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+button{cursor:pointer;pointer-events:auto;border:1px solid #dbe6ff29;border-radius:50%;color:#dce1ed;background:#dbe6ff06;display:grid;place-items:center;width:40px;height:40px;padding:0;transition:background .2s,color .2s}
+button:hover,button:focus-visible{background:#ffffff19;color:#fff6dd}
+button svg{width:19px;height:19px}
+footer{font-size:13px;letter-spacing:.22px;gap:12px;color:#c2c9dc;bottom:5.1vh;left:50%;transform:translateX(-50%);white-space:nowrap}
+footer svg{width:20px;height:20px;color:#d2dbef}
+footer i{width:3px;height:3px;background:#8492ae;border-radius:50%;margin:0 8px}
+#touch,.immersive header,.immersive footer,body.busy footer{opacity:0}
+#touch{display:none}
+.close footer{opacity:0}.close header h1,.close #logo{filter:drop-shadow(0 1px 4px #080d1b)}.close button{background:#0c1329a1}.close button:hover{background:#0c1329d6}
+.immersive button{pointer-events:none}
+.immersive main{cursor:none}
+.immersive main:active{cursor:grabbing}
+#warning{position:absolute;top:50%;width:100%;text-align:center}
+@media(max-width:640px){header{left:5vw;right:5vw;gap:9px}h1{font-size:21px}#logo{width:35px}footer{font-size:12px;gap:8px}button{width:36px;height:36px}}
+@media(pointer:coarse){#scroll{display:none}#touch{display:inline;opacity:1}}
+</style>
+</head>
+<body>
+<div id="sky"></div><canvas id="stars" aria-hidden="true"></canvas>
+<main tabindex="0" aria-label="Miniature planet. Drag or use arrow keys to rotate. Scroll or press plus and minus to zoom. Home resets the view.">
+<canvas id="planet"></canvas>
+<div id="warning" hidden>Little Orbit needs a browser with WebGL 2 enabled.</div>
+</main>
+<header>
+<svg id="logo" viewBox="0 0 44 42" aria-hidden="true">
+ <circle cx="21" cy="22" r="12.5"/>
+ <path d="M9 22C-9 37 12 32 24 26S50 9 33 13"/>
+ <path fill="currentColor" stroke="none" d="M34 1Q34.8 6.5 39.5 7Q34.8 7.6 34 13Q33.2 7.6 28.5 7Q33.2 6.5 34 1"/>
+ <circle cx="6" cy="11" r="1.4" stroke="none" fill="currentColor"/>
+</svg>
+<h1>Little Orbit</h1>
+<button id="home" aria-label="Reset view" title="Reset view (Home)"><svg viewBox="0 0 24 24"><path d="M4 10a8.2 8.2 0 1 1 1.7 7M4 4.5V10h5.5"/></svg></button>
+<button id="screen" aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+</header>
+<footer>
+<svg viewBox="0 0 24 24"><path d="M12 2v20m-3-17 3-3 3 3M9 19l3 3 3-3M2 12h20M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>Drag to rotate<i></i>
+<svg viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="6.5"/><path d="M12 7v4"/></svg><span id="scroll">Scroll to zoom</span><span id="touch">Pinch to zoom</span>
+</footer>
+<script>/* APP */</script>
+</body>
+</html>

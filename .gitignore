@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnp.*
+.yarn/
+
+# Generated output. Keep the standalone index.html in Git.
+dist/
+build/
+out/
+coverage/
+*.map
+*.tsbuildinfo
+
+# Caches, logs and temporary files
+.cache/
+.npm/
+.parcel-cache/
+.vite/
+.esbuild/
+.eslintcache
+*.log
+tmp/
+temp/
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.npmrc
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+credentials.json

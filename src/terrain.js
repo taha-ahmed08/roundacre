@@ -1,0 +1,130 @@
+import * as T from 'three';
+import {V,rad,rnd,random,sphere,basis} from './models.js';
+const {sin,cos,max,min,sqrt} = Math;
+const smooth=(x,a,b)=>T.MathUtils.smoothstep(x,a,b);
+export const sea=9.75;
+export const lakes=[[-26,-18,3.37,2.33,.31],[115,8,3.3,2.15,-.8],[-155,-39,3.6,2.15,.13],[-108,37,2.62,1.84,.5]].map(([lon,lat,w,h,yaw])=>{
+  const center=sphere(lon,lat), frame=basis(center,yaw);
+  return {center,x:V(1).applyMatrix4(frame),y:V(0,0,1).applyMatrix4(frame),w,h}
+});
+export function shore(n){
+  for(const lake of lakes){
+    if(n.dot(lake.center)<.85)continue;
+    const u=n.dot(lake.x)*10/lake.w,v=n.dot(lake.y)*10/lake.h;
+    return (sqrt(u*u+v*v)-1+.082*cos(5*u+v)*sin(4*v-u)+.065*sin(6*v+3*u))*lake.h;
+  }
+  return 5;
+}
+const roads=[];
+export const paths=[];
+function path(coords,width=.49){
+  const curve=new T.CatmullRomCurve3(coords.map(([lon,lat])=>sphere(lon,lat)));
+  const length=curve.getLength()*10;
+  const samples=curve.getSpacedPoints(Math.ceil(length/.1)).map(p=>p.normalize());
+  paths.push(samples);
+  for(let i=0;i<samples.length;i+=18){
+    const part=samples.slice(i,i+18);
+    roads.push({center:part[part.length>>1],part,width});
+  }
+}
+path([[-12,43],[-15,26],[-15,17],[-3,10],[5,2],[15,-3],[30,-6],[39,-15],[47,-28]]);
+path([[6,1],[3,-10],[-1,-22],[1,-34],[14,-47],[30,-58],[83,-69],[128,-61],[152,-35],[164,-20],[175,0],[180,17],[165,32]]);
+path([[-16,19],[-32,15],[-44,7],[-56,6],[-71,14],[-86,9],[-110,11],[-130,4],[-157,7],[-177,-1]],.39);
+path([[29,-6],[36,5],[43,11],[50,14],[61,29]],.38);
+path([[164,-20],[141,-16],[130,-27],[111,-25],[92,-19],[78,-24],[62,-32],[47,-28]],.4);
+path([[-131,4],[-136,14],[-150,26],[-174,30],[166,32],[144,39],[117,45],[85,48],[56,41],[61,29]],.38);
+export function trail(n){
+  let distance=2;
+  for(const r of roads){
+    if(n.dot(r.center)<.957)continue;
+    let d=.05;
+    for(const p of r.part)d=min(d,p.distanceToSquared(n));
+    distance=min(distance,sqrt(d)*10-r.width);
+  }
+  return distance+.038*sin(n.x*43+sin(n.z*34))*cos(n.y*36);
+}
+const hills=[[-12,43,.43],[29,58,.47],[-69,16,.32],[90,-2,.46],[48,-28,.39],[167,31,.43],[-129,-3,.44],[130,-56,.46],[-52,-68,.47]].map(([x,y,h])=>[sphere(x,y),h]);
+export function height(n,s=shore(n)){
+  const {x,y,z}=n;
+  let h=10.01+.114*sin(7*x+2*y)*cos(8*y-4*z)+.10*sin(9*z+5*y)*cos(x*11+z)+.045*sin(17*x+8*z)*sin(y*15-z*5);
+  for(const [p,a] of hills)h+=a*max(0,1-n.distanceToSquared(p)*4.8)**2;
+  return sea+.055*smooth(s,0,.10)+(h-sea-.055)*smooth(s,.075,.68);
+}
+// Ambient shade is baked onto the surface once during construction.
+const patches=[];
+export function shade(n,radius,strength=.6){
+  patches.push({n,r2:radius*radius*.01,strength});
+}
+export function ground(){
+  const rand=random(91), pos=[],colors=[],ids=[],params=[];
+  // Six spherified faces share identical boundary positions.
+  const count=78, c=new T.Color(),lightGrass=new T.Color(0xbedb52),darkGrass=new T.Color(0x55b951);
+  for(let f=0;f<6;f++){
+    for(let j=0;j<=count;j++)for(let i=0;i<=count;i++){
+      const id=pos.length/3;
+      let u=i,v=j;
+      if(i&&j&&i<count&&j<count){u+=rand(-.29,.29);v+=rand(-.29,.29)}
+      const a=Math.tan((u/count-.5)*Math.PI/2),b=Math.tan((v/count-.5)*Math.PI/2);
+      const side=f<3?1:-1;
+      const n=[V(side,a*side,b),V(b,side,a*side),V(a*side,b,side)][f%3].normalize();
+      const {x,y,z}=n,s=shore(n),h=height(n,s),d=trail(n);
+      pos.push(x*h,y*h,z*h);
+      const tint=.51+.19*sin(9*x+3*z)*cos(12*y-5*x)+.15*cos(18*z+6*y)+.12*sin(18*x-13*y+9*z)+rand(-.065,.065);
+      let ao=1;
+      for(const p of patches){
+        const dist=n.distanceToSquared(p.n);
+        if(dist<p.r2)ao*=1-p.strength*(1-dist/p.r2)**1.55;
+      }
+      c.copy(darkGrass).lerp(lightGrass,tint);
+      colors.push(c.r,c.g,c.b);
+      params.push(d,s,max(.22,ao)*rand(.955,1.045));
+      if(i<count&&j<count){
+        const k=id+count+1;
+        if(rand()>.5)ids.push(id,id+1,k,k,id+1,k+1);
+        else ids.push(id,id+1,k+1,id,k+1,k);
+      }
+    }
+  }
+  const geo=new T.BufferGeometry();
+  for(const [name,data] of Object.entries({position:pos,color:colors,land:params}))geo.setAttribute(name,new T.Float32BufferAttribute(data,3));
+  geo.setIndex(ids);geo.computeVertexNormals();
+  const mat=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
+  mat.onBeforeCompile=shader=>{
+    // A wider disk filter on the meadow softens distant cast shadows.
+    // Estimate the receiver plane to keep grazing slopes free of self-shadow.
+    const shadows=T.ShaderChunk.shadowmap_pars_fragment.replace(
+      /#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)[\s\S]*?(?=#elif defined\( SHADOWMAP_TYPE_VSM \))/,
+      `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+        vec3 du=dFdx(shadowCoord.xyz), dv=dFdy(shadowCoord.xyz);
+        vec3 plane=cross(du,dv);
+        vec2 slope=clamp(-plane.xy / (sign(plane.z)*max(abs(plane.z),1.e-12)),vec2(-1.5),vec2(1.5));
+        vec2 dir=vec2(1.,0.);
+        shadow=0.;
+        for(int i=0;i<24;i++){
+          dir=mat2(-.7374,.6755,-.6755,-.7374)*dir;
+          vec2 offset=dir*(.00016+.0036*float(i)/24.);
+          shadow+=texture2DCompare(shadowMap,shadowCoord.xy+offset,shadowCoord.z+dot(slope,offset));
+        }
+        shadow/=24.;
+      `);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',shadows);
+    shader.vertexShader='attribute vec3 land; varying vec3 vLand;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLand=land;');
+    shader.fragmentShader='varying vec3 vLand;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float bank = vLand.y;
+      vec3 sand = mix(vec3(.76,.41,.135),vec3(1.,.741,.35),smoothstep(-.04,.16,bank));
+      vec3 path = mix(vec3(.965,.69,.33),vec3(.795,.47,.175),smoothstep(-.34,-.025,vLand.x));
+      diffuseColor.rgb=mix(path,diffuseColor.rgb,smoothstep(-.055,.065,vLand.x));
+      diffuseColor.rgb=mix(sand,diffuseColor.rgb,smoothstep(.225,.31,bank));
+      vec3 pond = mix(vec3(.013,.451,.764),vec3(.041,.79,.774),smoothstep(-1.45,-.13,bank));
+      pond = mix(pond,vec3(.58,.96,.84),smoothstep(-.16,-.055,bank));
+      diffuseColor.rgb = mix(pond,diffuseColor.rgb,smoothstep(-.034,.017,bank))*vLand.z;
+    `);
+  };
+  const mesh=new T.Mesh(geo,mat);
+  mesh.receiveShadow=mesh.castShadow=true;
+  return mesh;
+}
+export function surface(n,yaw=0,size=1,offset=0){
+  return basis(n,yaw,size,height(n)+offset);
+}
