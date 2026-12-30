@@ -270,3 +270,11 @@ Each cell shows the baseline → range across two final runs. CPU is a percentag
 Animal updates reuse transform objects and compute wing motion once per animal. Star glints skip unchanged 8-bit opacity values. Non-space backgrounds release the unused star bitmap (about 22.7 MiB of RGBA pixels at 3024 × 1964). The Space profile excludes this last saving. Canvas margins, shadows, pixel density and animation pacing remain unchanged. Wallpaper frame counts stayed at 157–158 per sample despite variable tail latency. Two renderers remain expensive. These short runs cannot establish sustained battery savings.
 
 Reinstalled from the verified DMG and checked the installed bundle against its contents. Launch, normal quit and restart passed. All ten prior JSON records matched allowing for live orientation. Spotlight returned only /Applications/RoundAcre.app. Outstanding checks include physical multi-display profiling, hot-plug and primary reassignment, sustained battery use and downloaded installation on a clean Mac.
+
+## v1.0.1 — Editor discovery, awaiting approval
+
+After WebGL is ready, a fresh installation opens Edit World once. A per-user launch marker prevents automatic reopening on subsequent launches. Existing JSON records identify upgrades so the app stays in wallpaper mode at login. Reopening the running app through Spotlight uses AppKit’s reopen delegate even when desktop windows are already visible. Requests during startup wait for the renderer. The globe menu retains Edit World and Quit RoundAcre.
+
+The inspected Finder desktop window covered the entire 1512 × 982 point screen at the desktop icon level above RoundAcre. A hover button below Finder cannot reliably receive its click. Putting a clickable window above Finder could take input from icons, selections or desktop gestures. The wallpaper therefore remains fully click-through with no hover overlay, global input monitoring or new permission requests.
+
+All 32 Node tests passed. The isolated native check exercised first launch, subsequent startup, upgrade detection, repeated reopen delegate calls, editor exit, desktop click-through and existing rendering and persistence checks. The ad-hoc signed build, DMG and archive checks passed. A live Spotlight invocation on the installed candidate remains a manual check.

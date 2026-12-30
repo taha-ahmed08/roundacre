@@ -302,6 +302,36 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             }
         } catch { web.evaluateJavaScript("orbit.saveError()") }
     }
+    private var reopenPending = false
+    private var checkedLaunch = false
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // Desktop windows count as visible even when there is no editor.
+        if !ready { reopenPending = true }
+        else if !window.editing { startWorld() }
+        else if !panelOpen { window.makeKeyAndOrderFront(nil) }
+        return false
+    }
+
+    private func handleLaunch(_ defaults: UserDefaults) {
+        let key = "didLaunchRoundAcre"
+        if !checkedLaunch {
+            checkedLaunch = true
+            if !defaults.bool(forKey:key) {
+                // Existing installations should stay quiet on login after an upgrade.
+                let records = try? FileManager.default.contentsOfDirectory(atPath:directory.path)
+                if records?.contains(where:{ $0.hasSuffix(".json") }) != true {
+                    reopenPending = true
+                }
+                defaults.set(true,forKey:key)
+            }
+        }
+        if reopenPending {
+            reopenPending = false
+            startWorld()
+        }
+    }
+
     @objc func startWorld() {
         guard ready, !window.editing else { return }
         worldMode = true
@@ -380,7 +410,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             self.ready = true
             self.editWorld.isEnabled = true
             self.power()
-            if self.profiling { self.profile() } else if self.testing { self.check() }
+            if self.profiling { self.profile() }
+            else if self.testing { self.check() }
+            else { self.handleLaunch(.standard) }
         }
     }
     func profile(_ step: Int = 0) {
@@ -472,7 +504,25 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         precondition(window.level == desktop && desktop.rawValue < icons && window.ignoresMouseEvents && !window.canBecomeKey)
         precondition(window.frame == NSScreen.screens.first!.frame)
         print("Desktop level", desktop.rawValue, "icons", icons, "visible", window.occlusionState.contains(.visible))
-        startWorld()
+        let suite = "RoundAcre.check." + UUID().uuidString
+        let defaults = UserDefaults(suiteName:suite)!
+        defer { defaults.removePersistentDomain(forName:suite) }
+        checkedLaunch = false
+        handleLaunch(defaults)
+        if restoringTestWorld {
+            precondition(!window.editing) // Existing data without a launch marker.
+            _ = applicationShouldHandleReopen(NSApp,hasVisibleWindows:true)
+            _ = applicationShouldHandleReopen(NSApp,hasVisibleWindows:true)
+            print("Upgrade and repeated reopen passed")
+        } else {
+            precondition(window.editing)
+            wallpaper()
+            checkedLaunch = false
+            handleLaunch(defaults)
+            precondition(!window.editing && window.ignoresMouseEvents)
+            _ = applicationShouldHandleReopen(NSApp,hasVisibleWindows:true)
+            print("First launch, subsequent launch and reopen passed")
+        }
         precondition(worldMode && window.canBecomeKey && !window.ignoresMouseEvents && window.level == .normal)
         if !restoringTestWorld { checkSeasonReload(); return }
         DispatchQueue.main.asyncAfter(deadline: .now()+1) {
