@@ -6,6 +6,10 @@ import {farm} from './animals.js';
 import {garden} from './garden.js';
 
 const $=s=>document.querySelector(s);
+if(WALLPAPER) {
+  $('header').style.display='none';
+  $('footer').style.display='none';
+}
 const canvas=$('#planet'),main=$('main');
 function night(w,h,ratio) {
   const el=$('#stars'),ctx=el.getContext('2d'),rand=random(817);
@@ -60,7 +64,30 @@ function populate(){
 populate();
 let zoom=1,targetZoom=1,radius=200,last=0,idleTimer,changed=true;
 const target=new T.Quaternion(),spin=new T.Quaternion(),identity=new T.Quaternion(),pointers=new Map();
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
+let reduced=motion.matches, paused=false, lowPower=false, pending=0, timer=0;
+let cx=.5,cy=.5, movingPlanet=false;
+function wake(){
+  clearTimeout(timer);
+  if(!paused&&!pending)pending=requestAnimationFrame(frame);
+}
+function position(x,y){
+  cx=T.MathUtils.clamp(x,0,1);cy=T.MathUtils.clamp(y,0,1);
+  canvas.style.left=cx*100+'%';canvas.style.top=cy*100+'%';
+}
+if(WALLPAPER){
+  motion.onchange=()=>{reduced=motion.matches;changed=true;wake()};
+  window.orbit={
+    power(stop,eco){
+      paused=stop;lowPower=eco;
+      if(stop){clearTimeout(timer);cancelAnimationFrame(pending);pending=0}
+      else {changed=true;wake()}
+    },
+    reset,
+    get frames(){return renderer.info.render.frame},
+    finish(){pointers.clear();movingPlanet=false;spin.identity();wake()}
+  };
+}
 function resize(){
   const w=innerWidth,h=innerHeight,dpr=Math.min(2.5,Math.max(1.5,devicePixelRatio));
   night(w,h,dpr);
@@ -69,13 +96,17 @@ function resize(){
   // Only the transparent part of the screen occupied by the scene needs WebGL.
   const dim=Math.min(Math.ceil(radius*4.23*zoom),side);
   renderer.setPixelRatio(dpr);renderer.setSize(Math.min(w,dim),Math.min(h,dim));
-  changed=true;
+  changed=true;wake();
 }
 function frame(now){
-  requestAnimationFrame(frame);
+  pending=0;
+  if(paused)return;
   const ms=Math.min(50,now-last);
   const active=changed||pointers.size||Math.abs(zoom-targetZoom)>.0001||world.quaternion.angleTo(target)>.0001||spin.angleTo(identity)>.0001;
-  if(!active&&(reduced||ms<39))return;
+  // Sleeping between idle frames avoids a display-rate callback for slow sails and smoke.
+  if(!WALLPAPER||active)wake();
+  else if(!reduced)timer=setTimeout(wake,lowPower?225:67);
+  if(!active&&(reduced||(!WALLPAPER&&ms<39)))return;
   last=now;
   const follow=1-Math.exp(-ms*.019);
   if(!pointers.size){
@@ -97,6 +128,7 @@ function frame(now){
   renderer.render(scene,camera);changed=false;
 }
 function busy(){
+  if(WALLPAPER){wake();return}
   document.body.classList.add('busy');clearTimeout(idleTimer);
   idleTimer=setTimeout(()=>document.body.classList.remove('busy'),1550);
 }
@@ -110,12 +142,22 @@ function zoomBy(f){
 }
 function reset(){
   spin.identity();target.identity();targetZoom=1;changed=true;
+  if(WALLPAPER){
+    position(.5,.5);
+    if(paused){
+      zoom=1;world.quaternion.identity();
+      paused=false;frame(performance.now());window.orbit.power(true,lowPower);
+      return;
+    }
+  }
+  wake();
 }
 let previousTime=0;
 const distance=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)};
 main.onpointerdown=e=>{
   if(e.button!==0)return;
   main.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  movingPlanet=WALLPAPER&&e.shiftKey;
   spin.identity();previousTime=e.timeStamp;
 };
 main.onpointermove=e=>{
@@ -123,6 +165,7 @@ main.onpointermove=e=>{
   const before=pointers.size===2?distance():0;
   const x=(e.clientX-p.x)/(radius*zoom),y=(e.clientY-p.y)/(radius*zoom);
   p.x=e.clientX;p.y=e.clientY;
+  if(movingPlanet){position(cx+x*radius*zoom/innerWidth,cy+y*radius*zoom/innerHeight);return}
   if(before)zoomBy(distance()/before);
   else if(pointers.size===1){
     rotate(x,y);
@@ -148,6 +191,7 @@ document.onfullscreenchange=()=>{
 };
 $('#screen').onclick=fullscreen;
 window.onkeydown=e=>{
+  if(WALLPAPER&&e.key==="f")return;
   if(e.metaKey||e.altKey||e.ctrlKey)return;
   const action={ArrowLeft:()=>rotate(-.17,0),ArrowRight:()=>rotate(.17,0),ArrowUp:()=>rotate(0,-.17),ArrowDown:()=>rotate(0,.17),
     '+':()=>zoomBy(1.13),'=':()=>zoomBy(1.13),'-':()=>zoomBy(.885),Home:reset,'0':reset,f:fullscreen,
@@ -155,4 +199,4 @@ window.onkeydown=e=>{
   if(action){action();e.preventDefault()}
 };
 window.onresize=resize;
-resize();requestAnimationFrame(frame);
+resize();

@@ -1,0 +1,194 @@
+import AppKit
+import WebKit
+
+final class OrbitWindow: NSWindow {
+    var editing = false
+    override var canBecomeKey: Bool { editing }
+    override var canBecomeMain: Bool { editing }
+}
+
+final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate {
+    let window = OrbitWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+    let web = WKWebView()
+    let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let edit = NSMenuItem(title: "Edit Planet…", action: #selector(toggle), keyEquivalent: "")
+    let desktop = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
+    var ready = false
+    var asleep = false
+    var locked = false
+    var manualPause = false
+    let testing = CommandLine.arguments.contains("--check")
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        status.button?.image = NSImage(systemSymbolName: "globe.americas.fill", accessibilityDescription: "Little Orbit")
+        status.button?.toolTip = "Little Orbit"
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(edit)
+        edit.isEnabled = false
+        menu.addItem(withTitle: "Drag to rotate · Scroll to zoom", action: nil, keyEquivalent: "").isEnabled = false
+        menu.addItem(withTitle: "Shift-drag to move · Esc to finish", action: nil, keyEquivalent: "").isEnabled = false
+        menu.addItem(withTitle: "Reset View", action: #selector(reset), keyEquivalent: "")
+        menu.addItem(withTitle: "Pause Animation", action: #selector(pause), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Little Orbit", action: #selector(quit), keyEquivalent: "q")
+        for item in menu.items { item.target = self }
+        status.menu = menu
+
+        window.delegate = self
+        window.hasShadow = false
+        window.isReleasedWhenClosed = false
+        window.backgroundColor = .black
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        window.contentView = web
+        web.navigationDelegate = self
+        web.underPageBackgroundColor = .black
+        resize()
+        wallpaper()
+        let url = Bundle.main.url(forResource: "wallpaper", withExtension: "html")!
+        web.loadFileURL(url, allowingReadAccessTo: url)
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode == 53, self?.window.editing == true {
+                self?.wallpaper()
+                return nil
+            }
+            return event
+        }
+        let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(resize), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        nc.addObserver(self, selector: #selector(power), name: .NSProcessInfoPowerStateDidChange, object: nil)
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(session(_:)), name: name, object: nil)
+        }
+        if testing {
+            DispatchQueue.main.asyncAfter(deadline: .now()+20) { exit(2) }
+        }
+    }
+
+    @objc func resize() {
+        if let primary = NSScreen.screens.first { window.setFrame(primary.frame, display: true) }
+    }
+
+    func wallpaper() {
+        window.editing = false
+        window.ignoresMouseEvents = true
+        window.level = desktop
+        window.orderFrontRegardless()
+        edit.title = "Edit Planet…"
+        if ready {
+            web.evaluateJavaScript("orbit.finish()")
+            power()
+            if NSApp.isActive { NSApp.deactivate() }
+        }
+    }
+
+    @objc func toggle() {
+        if window.editing { wallpaper(); return }
+        window.editing = true
+        window.ignoresMouseEvents = false
+        window.level = .normal
+        edit.title = "Finish Editing"
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(web)
+        power()
+    }
+    func windowDidResignKey(_ notification: Notification) {
+        if window.editing { wallpaper() }
+    }
+    func windowDidChangeOcclusionState(_ notification: Notification) { power() }
+    @objc func reset() {
+        if ready { web.evaluateJavaScript("orbit.reset()") }
+    }
+    @objc func pause(_ item: NSMenuItem) {
+        manualPause.toggle()
+        item.state = manualPause ? .on : .off
+        power()
+    }
+    @objc func session(_ note: Notification) {
+        switch note.name {
+        case NSWorkspace.screensDidSleepNotification: asleep = true
+        case NSWorkspace.screensDidWakeNotification: asleep = false
+        case NSWorkspace.sessionDidResignActiveNotification: locked = true
+        default: locked = false
+        }
+        power()
+    }
+    @objc func power() {
+        guard ready else { return }
+        let stop = asleep || locked || (!window.editing && (manualPause || !window.occlusionState.contains(.visible)))
+        web.evaluateJavaScript("orbit.power(\(stop),\(ProcessInfo.processInfo.isLowPowerModeEnabled))")
+    }
+    @objc func quit() { NSApp.terminate(nil) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        ready = false
+        edit.isEnabled = false
+        webView.reload()
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        web.evaluateJavaScript("typeof orbit === 'object' && !!document.querySelector('#planet').getContext('webgl2')") { result, error in
+            guard result as? Bool == true else {
+                self.edit.title = "WebGL 2 unavailable"
+                self.window.orderOut(nil)
+                if self.testing { exit(1) }
+                return
+            }
+            self.ready = true
+            self.edit.isEnabled = true
+            self.power()
+            if self.testing { self.check() }
+        }
+    }
+    func check() {
+        let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
+        precondition(window.level == desktop && desktop.rawValue < icons && window.ignoresMouseEvents && !window.canBecomeKey)
+        precondition(window.frame == NSScreen.screens.first!.frame)
+        print("Desktop level", desktop.rawValue, "icons", icons, "visible", window.occlusionState.contains(.visible))
+        toggle()
+        precondition(window.canBecomeKey && !window.ignoresMouseEvents && window.level == .normal)
+        DispatchQueue.main.asyncAfter(deadline: .now()+1) {
+            self.web.evaluateJavaScript("""
+            (()=>{const c=document.querySelector('#planet'), gl=c.getContext('webgl2');
+            return [c.width,c.height,gl.getError(),getComputedStyle(document.querySelector('header')).display,
+                    getComputedStyle(document.querySelector('footer')).display]})()
+            """) { value, error in
+                print("Renderer", value ?? "failed")
+                self.wallpaper()
+                precondition(self.window.ignoresMouseEvents && self.window.level == self.desktop)
+                guard let a = value as? [Any], (a[0] as? Int ?? 0)>300, a[2] as? Int == 0,
+                      a[3] as? String == "none", a[4] as? String == "none" else { exit(1) }
+                self.checkPixelsAndPause()
+            }
+        }
+    }
+    // Check the actual web surface without reading the user's screen.
+    func checkPixelsAndPause() {
+        let config = WKSnapshotConfiguration()
+        config.snapshotWidth = 320
+        web.takeSnapshot(with: config) { image, error in
+            guard let data = image?.tiffRepresentation,
+                  let pixels = NSBitmapImageRep(data: data),
+                  let center = pixels.colorAt(x: pixels.pixelsWide/2, y: pixels.pixelsHigh/2)?.usingColorSpace(.deviceRGB),
+                  center.greenComponent > 0.3 else { print("Missing planet pixels"); exit(1) }
+            print("Planet center", center)
+            self.manualPause = true
+            self.power()
+            self.web.evaluateJavaScript("orbit.frames") { before, _ in
+                DispatchQueue.main.asyncAfter(deadline: .now()+0.4) {
+                    self.web.evaluateJavaScript("orbit.frames") { after, _ in
+                        guard let count = before as? Int, count > 0, after as? Int == count else { exit(1) }
+                        print("Paused frame count stable at",count)
+                        exit(0)
+                    }
+                }
+            }
+        }
+    }
+
+}
+
+let app = NSApplication.shared
+let delegate = Host()
+app.delegate = delegate
+app.run()
