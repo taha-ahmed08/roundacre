@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {Model,V,paint} from './models.js';
-import {height,ground,patches} from './terrain.js';
+import {height,ground,patches,waterDistance,pondBank} from './terrain.js';
 import {village} from './village.js';
 import {farm} from './animals.js';
 import {garden} from './garden.js';
@@ -117,13 +117,18 @@ export class Planet {
   }
   fresh(asset){return pose(this.next++,asset)}
   duplicate(item){return pose(this.next++,item.asset,item.point,item.orientation)}
-  apply(items,blank=false){
+  snapshot(){return [this.items,this.blank,this.terrain]}
+  apply(items,blank=false,terrain={ponds:[],path:null}){
+    const rebuild=blank!==this.blank;
     if(blank!==this.blank){
       this.world.remove(this.land);
       this.land.geometry.dispose();this.land.material.dispose();
       this.land=ground(blank);this.world.add(this.land);
       this.blank=blank;
     }
+    if(rebuild||terrain.ponds!==this.terrain?.ponds)this.land.sculpt(terrain.ponds);
+    if(rebuild||terrain.path!==this.terrain?.path)this.land.restorePath(terrain.path);
+    this.terrain=terrain;
     this.items=items;
     if(this.batch.geometry!==this.source)this.batch.geometry.dispose();
     this.batch.geometry=items===this.starter?this.source:geometryFor(this.source,items);
@@ -180,19 +185,64 @@ export class Planet {
       },
       drop:valid=>{
         if(valid&&current!==item&&this.save(current))return current;
-        this.apply(this.items,this.blank);
+        this.apply(...this.snapshot());
         return item;
       }
     };
   }
-  commit(items,blank=this.blank){
-    this.history.push([this.items,this.blank]);
+  commit(items,blank,terrain){
+    // World replacement passes a base terrain flag, regular prop edits inherit terrain.
+    terrain??=blank===undefined&&items!==this.starter?this.terrain:{ponds:[],path:null};
+    blank??=items===this.starter?false:this.blank;
+    this.history.push(this.snapshot());
     if(this.history.length>80)this.history.shift();
     this.future.length=0;
-    this.apply(items,blank);
+    this.apply(items,blank,terrain);
+  }
+  pathIssue(n){
+    if(waterDistance(n,this.blank,this.terrain.ponds)<.66)return 'Too close to water';
+    for(const item of this.items){
+      if(['Cottage','Windmill'].includes(item.asset.name)&&item.point.clone().normalize().distanceTo(n)*10<item.asset.radius+.2)return 'Blocked by building';
+    }
+    return '';
+  }
+  finishPath(){
+    const path=this.land.readPath();
+    this.commit(this.items,this.blank,{...this.terrain,path});
+  }
+  issue(candidate){
+    const {name,radius}=candidate.asset;
+    const aquatic=['Duck','Lily pad','Ripple'].includes(name);
+    for(const p of candidate.centers){
+      const d=waterDistance(p.clone().normalize(),this.blank,this.terrain.ponds);
+      if(aquatic&&d> -radius*.7)return 'Needs water';
+      const clearance=name==='Cottage'?radius*1.18+.28:radius+.05;
+      if(!aquatic&&!['Jetty','Reeds'].includes(name)&&d<clearance)return 'Too close to water';
+      if(name==='Jetty'&&Math.abs(d)>1)return 'Needs a shoreline';
+    }
+    const other=collision(candidate,this.items);
+    return other?'Blocked by '+other.asset.name.toLowerCase():'';
+  }
+  pondIssue(n){
+    if(waterDistance(n,this.blank,this.terrain.ponds)<2.25)return 'Too close to water';
+    for(const item of this.items){
+      if(detail.has(item.asset.name)||['Rock','Shrub'].includes(item.asset.name))continue;
+      const margin=item.asset.radius*(item.asset.name==='Cottage'?1.18:1)+.68;
+      if(item.centers.some(p=>pondBank(p.clone().normalize(),n)<margin))return 'Blocked by '+item.asset.name.toLowerCase();
+    }
+    return '';
+  }
+  addPond(n){
+    if(this.pondIssue(n))return false;
+    const items=this.items.filter(i=>{
+      if(!detail.has(i.asset.name)&&!['Rock','Shrub'].includes(i.asset.name))return true;
+      return pondBank(i.point.clone().normalize(),n)>i.asset.radius+.68;
+    });
+    this.commit(items,this.blank,{...this.terrain,ponds:[...this.terrain.ponds,n.clone()]});
+    return true;
   }
   save(candidate){
-    if(collision(candidate,this.items))return false;
+    if(this.issue(candidate))return false;
     const idx=this.items.findIndex(item=>item.id===candidate.id);
     const items=this.items.slice();
     items[idx<0?items.length:idx]=candidate;
@@ -201,10 +251,10 @@ export class Planet {
   }
   remove(item){this.commit(this.items.filter(i=>i.id!==item.id))}
   undo(){
-    if(this.history.length){this.future.push([this.items,this.blank]);this.apply(...this.history.pop())}
+    if(this.history.length){this.future.push(this.snapshot());this.apply(...this.history.pop())}
   }
   redo(){
-    if(this.future.length){this.history.push([this.items,this.blank]);this.apply(...this.future.pop())}
+    if(this.future.length){this.history.push(this.snapshot());this.apply(...this.future.pop())}
   }
   // Raycaster returns world points but interpolated normals in geometry space.
   terrainHit(ray){

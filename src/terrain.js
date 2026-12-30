@@ -120,6 +120,40 @@ export function ground(blank=false){
   };
   const mesh=new T.Mesh(geo,mat);
   mesh.receiveShadow=mesh.castShadow=true;
+  const basePath=Float32Array.from(directions,(_,i)=>geo.attributes.land.getX(i));
+  mesh.readPath=()=>Float32Array.from(directions,(_,i)=>geo.attributes.land.getX(i));
+  mesh.restorePath=values=>{
+    const {land}=geo.attributes;
+    for(let i=0;i<directions.length;i++)land.setX(i,(values||basePath)[i]);
+    land.needsUpdate=true;
+  };
+  mesh.stroke=(a,b,erase)=>{
+    const {land}=geo.attributes,ab=b.clone().sub(a),len=ab.lengthSq();
+    const r=erase?.68:.41;
+    let changed=false;
+    for(let i=0;i<directions.length;i++){
+      const n=directions[i];
+      if(n.distanceToSquared(a)>2*len+.05)continue;
+      const delta=n.clone().sub(a);
+      if(len)delta.addScaledVector(ab,-T.MathUtils.clamp(delta.dot(ab)/len,0,1));
+      const d=delta.length()*10-r,old=land.getX(i);
+      if(d>.18||land.getY(i)<.25)continue;
+      const next=Math.fround(erase?max(old,-d):min(old,d));
+      if(old!==next){land.setX(i,next);changed=true}
+    }
+    if(changed)land.needsUpdate=true;
+    return changed;
+  };
+  mesh.sculpt=ponds=>{
+    const {position,land}=geo.attributes;
+    directions.forEach((n,i)=>{
+      const bank=waterDistance(n,blank,ponds),h=height(n,bank);
+      position.setXYZ(i,n.x*h,n.y*h,n.z*h);
+      land.setY(i,bank);
+    });
+    position.needsUpdate=land.needsUpdate=true;
+    geo.computeVertexNormals();geo.boundingSphere=null;
+  };
   mesh.reShade=samples=>{
     const {position,land}=geo.attributes;
     for(let i=0;i<position.count;i++){
@@ -137,4 +171,15 @@ export function ground(blank=false){
 }
 export function surface(n,yaw=0,size=1,offset=0){
   return basis(n,yaw,size,height(n)+offset);
+}
+
+// Signed distance in world units on the sphere. A fixed, mild undulation
+// keeps the rim identical in the preview, validation and final shoreline.
+export function pondBank(n,center){
+  return n.distanceTo(center)*10-1.34+.11*sin(26*n.x+13*n.y)*cos(21*n.z-7*n.y);
+}
+export function waterDistance(n,blank,ponds){
+  let d=blank?5:shore(n);
+  for(const center of ponds)d=min(d,pondBank(n,center));
+  return d;
 }

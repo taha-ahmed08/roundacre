@@ -1,0 +1,139 @@
+import * as T from 'three';
+import {V,basis,paint} from './models.js';
+import {geometryFor} from './world.js';
+import {pondBank,height} from './terrain.js';
+
+const groups={
+  Buildings:['Cottage','Blue roof','Windmill','Jetty'],
+  Nature:['Pine','Cherry tree','Apple tree','Tree','Shrub','Grass','Reeds','Lily pad'],
+  Animals:['Cow','Sheep','Hen','Duck'],
+  Terrain:['Pond','Draw path','Erase path'],
+  Decorations:['Fence','Flower','Rock','Pebble','Ripple']
+};
+const paths={
+  Buildings:'M3 11 12 3l9 8M5 10v11h14V10M10 21v-7h4v7',
+  Nature:'M12 2 5 12h3l-5 6h18l-5-6h3ZM12 18v4',
+  Animals:'M6 15Q12 5 18 15c4 7-2 6-6 5s-10 3-6-5ZM3 8a1.6 2.4 0 1 0 .1 0M9 3a1.7 2.5 0 1 0 .1 0M15 3a1.7 2.5 0 1 0 .1 0M21 8a1.6 2.4 0 1 0 .1 0',
+  Terrain:'M2 19 10 4l5 9 3-5 5 11ZM7 10l3 2 3-2',
+  Decorations:'M10 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9ZM19 2v6m-3-3h6',
+  build:'M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+  undo:'M9 5 3 11l6 6M3 11h11q7 0 7 8',
+  redo:'M15 5l6 6-6 6m6-6H10q-7 0-7 8',
+  world:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2q-9 10 0 20 9-10 0-20Z',
+  done:'M4 12l5 5L20 6',cancel:'M6 6l12 12M6 18 18 6',
+  left:'M3 4v6h6M3 10a9 9 0 1 1 2 8',
+  right:'M21 4v6h-6m6 0a9 9 0 1 0-2 8',
+  copy:'M9 9h12v12H9ZM5 15H3V3h12v2',
+  remove:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7'
+};
+const $=id=>document.getElementById(id);
+function icon(button,key,title){
+  button.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[key]+'"/></svg>');
+  button.title=title;button.setAttribute('aria-label',title);
+}
+
+// Crop a patch of the actual grass, dirt and shoreline shader for terrain tiles.
+function patch(planet,name){
+  const grid=new T.PlaneGeometry(4.2,4.2,40,40);
+  const pos=grid.attributes.position,land=[],color=[],indices=[];
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),z=-pos.getY(i),n=V(x,10,z).normalize();
+    const bank=name==='Pond'?pondBank(n,V(0,1)):5;
+    let path=Math.abs(x-.48*Math.sin(1.5*z))-.52;
+    if(name==='Erase path')path=Math.max(path,.57-Math.abs(z));
+    land.push(name==='Pond'?2:path,bank,1);
+    color.push(.34,.65,.085);
+    pos.setXYZ(i,x,height(n,bank)-10,z);
+  }
+  for(let i=0;i<grid.index.count;i+=3){
+    const a=grid.index.getX(i);
+    if(Math.hypot(pos.getX(a),pos.getZ(a))<2)indices.push(...grid.index.array.subarray(i,i+3));
+  }
+  grid.setIndex(indices);grid.computeVertexNormals();
+  grid.setAttribute('color',new T.Float32BufferAttribute(color,3));
+  grid.setAttribute('land',new T.Float32BufferAttribute(land,3));
+  return new T.Mesh(grid,planet.land.material);
+}
+function thumbnails(planet,entries){
+  const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+  renderer.setSize(160,160);
+  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,100);
+  const key=new T.DirectionalLight(0xffedca,2.8);
+  key.position.set(-3,6,4);
+  scene.add(key,new T.HemisphereLight(0xfffaff,0xcad6ff,1.95));
+  for(const {name,asset,tile} of entries){
+    const object=new T.Group();
+    let mesh;
+    if(asset){
+      const original=planet.starter[asset.index];
+      mesh=new T.Mesh(geometryFor(planet.source,[original]),paint);
+      object.add(mesh);
+      if(name==='Windmill'){
+        const fan=asset.node.clone();asset.tick(fan,0);object.add(fan);
+      }
+      object.applyMatrix4(basis(asset.up,asset.yaw,1,asset.origin.length()).invert());
+    }else{mesh=patch(planet,name);object.add(mesh)}
+    scene.add(object);
+    const box=new T.Box3().setFromObject(object,true),center=box.getCenter(V());
+    const view=asset?V(.64,.58,1):V(.25,1.6,1);
+    camera.position.copy(center).addScaledVector(view.normalize(),20);
+    camera.lookAt(center);camera.updateMatrixWorld();
+    const bounds=new T.Box3(),v=V();
+    object.traverse(o=>{
+      if(!o.isMesh)return;
+      const attr=o.geometry.attributes.position;
+      for(let i=0;i<attr.count;i++)bounds.expandByPoint(v.fromBufferAttribute(attr,i).applyMatrix4(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse));
+    });
+    const size=bounds.getSize(V()),mid=bounds.getCenter(V()),r=Math.max(size.x,size.y)*.56;
+    Object.assign(camera,{left:mid.x-r,right:mid.x+r,top:mid.y+r,bottom:mid.y-r});
+    camera.updateProjectionMatrix();renderer.render(scene,camera);
+    const img=new Image();img.src=renderer.domElement.toDataURL();img.alt='';tile.prepend(img);
+    scene.remove(object);mesh.geometry.dispose();
+  }
+  renderer.dispose();renderer.forceContextLoss();
+}
+export function inventory(planet,choose,replace){
+  const drawer=$('drawer'),menu=$('world-options'),grid=$('tiles');
+  const entries=[],tabs=[];
+  let category='Buildings',ready=false;
+  for(const [key,title] of Object.entries({build:'Build',world:'World',undo:'Undo',redo:'Redo',done:'Done',left:'Rotate left',right:'Rotate right',copy:'Duplicate',remove:'Delete',cancel:'Cancel'}))icon($(key),key,title);
+  function show(name){
+    category=name;
+    for(const tab of tabs)tab.setAttribute('aria-selected',tab.title===name);
+    grid.replaceChildren(...entries.filter(e=>e.group===name).map(e=>e.tile));
+    grid.scrollTop=0;
+  }
+  for(const [group,names] of Object.entries(groups)){
+    const tab=document.createElement('button');
+    icon(tab,group,group);tab.setAttribute('role','tab');tab.onclick=()=>show(group);
+    tabs.push(tab);$('categories').append(tab);
+    for(const name of names){
+      const choices=planet.assets.filter(a=>a.name===(name==='Blue roof'?'Cottage':name));
+      // Both cottage roof palettes are present in the approved starter village.
+      const asset=name==='Cottage'?choices[1]:name==='Blue roof'?choices[2]:
+        choices.sort((a,b)=>a.radius-b.radius)[Math.floor(choices.length*.35)];
+      const tile=document.createElement('button');
+      tile.title=name;tile.textContent=name;
+      tile.onclick=()=>{close();choose(name,asset)};
+      entries.push({tile,group,name,asset});
+    }
+  }
+  function close(){
+    drawer.hidden=menu.hidden=true;
+    $('world').setAttribute('aria-expanded','false');$('build').setAttribute('aria-expanded','false');
+  }
+  for(const [id,panel] of [['build',drawer],['world',menu]]){
+    $(id).onclick=()=>{
+      const open=panel.hidden;close();
+      if(!open)return;
+      choose(null);
+      panel.hidden=false;$(id).setAttribute('aria-expanded','true');
+      if(id==='build'){
+        if(!ready){thumbnails(planet,entries);ready=true}
+        show(category);
+      }
+    };
+  }
+  for(const button of menu.children)button.onclick=()=>{close();replace(button.textContent)};
+  return {close,get open(){return !drawer.hidden||!menu.hidden}};
+}

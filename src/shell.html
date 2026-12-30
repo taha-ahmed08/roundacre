@@ -35,26 +35,36 @@ footer i{width:3px;height:3px;background:#8492ae;border-radius:50%;margin:0 8px}
 @media(pointer:coarse){#scroll{display:none}#touch{display:inline;opacity:1}}
 #edit-world{width:auto;border-radius:22px;gap:7px;display:flex;padding:0 14px;font:500 13px -apple-system,sans-serif}
 #edit-world svg{width:16px}
-#workbench{position:fixed;bottom:4.6vh;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;color:#f4f5fc;font:13px -apple-system,sans-serif;width:max-content;max-width:96vw}
-#workbench[hidden],#workbench [hidden]{display:none}
-#tools,#hint{background:#0c1529f5;box-shadow:0 8px 32px #02061540;border:1px solid #c7d7ff30}
-#tools{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px;padding:6px;border-radius:18px}
-#hint{padding:7px 14px;border-radius:18px;text-align:center;line-height:1.4;color:#e5ebf7}
+#workbench{position:fixed;bottom:3.8vh;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px;color:#eef1fd;font:13px -apple-system,BlinkMacSystemFont,sans-serif;width:max-content;max-width:97vw;pointer-events:none}
+#workbench[hidden],#workbench [hidden]{display:none!important}
+#workbench>div{pointer-events:auto;background:#111d34e8;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:0 8px 32px #02061545,inset 0 1px #ffffff09;border:1px solid #c7d7ff30;border-radius:18px;padding:6px;display:flex;align-items:center;gap:3px}
+#workbench button{border:0;background:transparent;border-radius:11px;color:inherit;height:36px;padding:0 10px;width:auto;font:inherit;display:flex;align-items:center;justify-content:center;gap:7px}
+#workbench svg{width:18px;height:18px}
+#workbench button:hover,#workbench button:focus-visible{background:#ffffff15}
+#workbench button:disabled{opacity:.34;cursor:default;background:none}
+#workbench button[aria-expanded=true],#workbench #build{background:#f4d296;color:#182032;font-weight:600}
+#workbench #build:hover{background:#ffe4af}
+#workbench #remove{color:#ffafa6}
+#workbench #done{color:#9ee3c5}
+#tools .line{height:19px;width:1px;background:#ffffff29;margin:0 2px}
+#workbench #drawer{display:block;width:min(317px,94vw);padding:9px}
+#categories{display:flex;gap:3px;margin-bottom:8px}
+#categories button{flex:1}
+#categories button[aria-selected=true]{background:#f6d59b20;color:#ffda94}
+#tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;max-height:min(178px,37vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
+#tiles button{flex-direction:column;gap:3px;background:#ffffff0c;padding:5px 0 7px;height:85px;font-size:11px;white-space:nowrap}
+#tiles img{width:56px;height:56px;pointer-events:none}
+#workbench #world-options{flex-direction:column;align-items:stretch}
+#world-options button{justify-content:start;padding:0 16px}
+#workbench #hint{padding:3px 5px 3px 14px;font-size:12px;gap:6px}
 #hint[data-tone=bad]{color:#ffada7}
 #hint[data-tone=good]{color:#91f1cd}
-#tools button,#tools select{border:0;background:transparent;border-radius:11px;color:inherit;height:36px;padding:0 10px;width:auto;font:inherit;cursor:pointer}
-#tools select{background:#26334c;color:#f9da9d;max-width:114px;color-scheme:dark}
-#tools button:hover{background:#ffffff19}
-#tools button:disabled{opacity:.34;cursor:default;background:none}
-#tools #done{background:#f4d296;color:#192134;font-weight:600}
-#tools #remove{color:#ffaaa1}
-#tools .line{height:21px;width:1px;background:#ffffff2b;margin:0 3px}
-#tools .symbol{font-size:21px;min-width:36px;padding:0 6px}
+#workbench #cancel{height:29px;padding:0 7px}
 body.editing footer,body.editing #edit-world{display:none}
 body.editing main{cursor:pointer}
 body.placing main{cursor:crosshair}
 body.editing main:active{cursor:grabbing}
-@media(max-width:640px){#tools{max-width:94vw}#tools .line{display:none}#workbench{bottom:2vh}#edit-world{padding:0 9px;font-size:12px}#edit-world svg{display:none}}
+@media(max-width:420px){#workbench button{padding:0 7px}#workbench{bottom:2vh}}
 #confirm-world{color:#faf2df;background:#111c32;border:1px solid #ffffff30;border-radius:20px;padding:24px;width:min(90vw,360px)}
 #confirm-world::backdrop{background:#030819a8}
 #confirm-world h2{font:23px Georgia;margin:0}
@@ -62,7 +72,7 @@ body.editing main:active{cursor:grabbing}
 #confirm-world form{display:flex;justify-content:flex-end;gap:10px}
 #confirm-world button{width:auto;padding:0 16px;border-radius:12px}
 #confirm-world #replace{background:#f4d296;color:#162034}
-#tools #world-menu{width:80px}
+
 body.holding main{cursor:grabbing}
 </style>
 </head>
@@ -89,25 +99,24 @@ body.holding main{cursor:grabbing}
 <svg viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="6.5"/><path d="M12 7v4"/></svg><span id="scroll">Scroll to zoom</span><span id="touch">Pinch to zoom</span>
 </footer>
 <aside id="workbench" hidden aria-label="World editor">
-  <div id="hint" role="status"></div>
+  <div id="drawer" hidden>
+    <div id="categories" role="tablist" aria-label="Build categories"></div>
+    <div id="tiles"></div>
+  </div>
+  <div id="world-options" hidden>
+    <button>Restore Starter World</button><button>Clear World</button><button>Randomize World</button>
+  </div>
+  <div id="hint" hidden><span id="feedback" role="status"></span><button id="cancel"></button></div>
+  <div id="context" hidden>
+    <button id="left"></button><button id="right"></button>
+    <button id="copy"></button><button id="remove"></button>
+  </div>
   <div id="tools">
-    <select id="add" aria-label="Place an object"><option value="">+ Place</option></select>
-
-    <button id="copy">Duplicate</button>
-    <button id="left" title="Rotate left (Q)" aria-label="Rotate left" class="symbol">↶</button>
-    <button id="right" title="Rotate right (R)" aria-label="Rotate right" class="symbol">↷</button>
-    <button id="remove">Delete</button>
-    <button id="cancel" hidden>Cancel</button>
+    <button id="build" aria-expanded="false">Build</button>
+    <button id="undo"></button><button id="redo"></button>
     <span class="line"></span>
-    <button id="undo" title="Undo (⌘Z)">Undo</button>
-    <button id="redo" title="Redo (⇧⌘Z)">Redo</button>
-    <select id="world-menu" aria-label="Manage world">
-      <option value="">World</option>
-      <option>Restore Starter World</option>
-      <option>Clear World</option>
-      <option>Randomize World</option>
-    </select>
-    <button id="done">Done</button>
+    <button id="world" aria-expanded="false">World</button>
+    <button id="done"></button>
   </div>
 </aside>
 <dialog id="confirm-world" aria-labelledby="question">

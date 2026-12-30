@@ -168,3 +168,66 @@ test('clear, randomize and restore retain terrain and layout through undo/redo',
   world.redo();assert.equal(world.items,generated);
   world.redo();assert.equal(world.items,world.starter);
 });
+
+test('pond sculpting, land and water compatibility, and history on all base layouts',async()=>{
+  const {generate}=await import('../src/generate.js');
+  const {sea}=await import('../src/terrain.js');
+  const {height}=await import('../src/terrain.js');
+  for(const [items,blank] of [[[],true],[world.starter,false],[generate(world,31),false]]){
+    world.commit(items,blank);
+    const previous=checksum(world.land.geometry);
+    let site;
+    for(let lat=90;lat>=-90&&!site;lat-=10)for(let lon=0;lon<360;lon+=10){
+      const n=sphere(lon,lat);
+      if(!world.pondIssue(n)){site=n;break}
+    }
+    assert.ok(site&&world.addPond(site));face(site);
+    const hit=world.terrainHit(ray);
+    assert.ok(Math.abs(hit.point.length()-sea)<.02);
+    assert.ok(world.pathIssue(site));
+    assert.ok(!world.addPond(site));
+    const overWater=name=>moveTo(world.fresh(get(name).asset),hit);
+    for(const name of ['Cottage','Windmill','Pine','Sheep'])assert.equal(world.save(overWater(name)),false);
+    assert.equal(world.issue(overWater('Duck')),'');
+    world.undo();assert.equal(checksum(world.land.geometry),previous);
+    world.redo();assert.equal(world.terrain.ponds.length,1);
+    world.commit(world.starter,false);
+    assert.equal(world.terrain.ponds.length,0);
+  }
+  world.commit([],true);
+  const n=V(0,0,1);
+  const put=name=>moveTo(world.fresh(get(name).asset),{normal:n,point:n.clone().multiplyScalar(height(n,5))});
+  assert.ok(!world.save(put('Duck')));
+  assert.ok(world.save(put('Cottage')));
+  assert.ok(!world.addPond(n));
+  assert.ok(world.pathIssue(n));
+});
+
+test('connected paths cross a pole, erase locally and survive prop edits, redo and restoration',()=>{
+  world.commit([],true);
+  const original=world.land.readPath();
+  const a=sphere(0,73),b=V(0,1),c=sphere(180,73);
+  world.land.stroke(a,b,false);world.land.stroke(b,c,false);world.finishPath();
+  const path=world.land.readPath();
+  function value(n){
+    const {position,land}=world.land.geometry.attributes;
+    let best=Infinity,result;
+    for(let j=0;j<position.count;j++){
+      const d=V().fromBufferAttribute(position,j).normalize().distanceTo(n);
+      if(d<best){best=d;result=land.getX(j)}
+    }
+    return result;
+  }
+  for(const n of [a,b,c])assert.ok(value(n)<0);
+  world.land.stroke(b,b,true);world.finishPath();
+  assert.ok(value(b)>0&&value(a)<0&&value(c)<0);
+  world.undo();assert.deepEqual(world.land.readPath(),path);
+  world.undo();assert.deepEqual(world.land.readPath(),original);
+  world.redo();assert.deepEqual(world.land.readPath(),path);
+  face(V(0,0,1));
+  assert.ok(world.save(moveTo(world.fresh(get('Pine').asset),world.terrainHit(ray))));
+  assert.deepEqual(world.land.readPath(),path);
+  world.commit(world.starter,false);
+  world.undo();assert.deepEqual(world.land.readPath(),path);
+  world.redo();assert.equal(world.terrain.path,null);
+});

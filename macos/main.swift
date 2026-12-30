@@ -171,6 +171,14 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         DispatchQueue.main.asyncAfter(deadline: .now()+1) {
             self.web.evaluateJavaScript("""
             (()=>{const c=document.querySelector('#planet'), gl=c.getContext('webgl2');
+            document.querySelector('#build').click();
+            const tabs=document.querySelectorAll('#categories button');
+            const previews=Array.from(tabs,tab=>{
+                tab.click();
+                return [...document.querySelectorAll('#tiles img')].filter(img=>img.src.startsWith('data:image/png') && img.src.length>500).length;
+            });
+            orbit.escape();
+            if(tabs.length!==5 || previews.some(count=>count<3))return null;
             return [c.width,c.height,gl.getError(),getComputedStyle(document.querySelector('header')).display,
                     getComputedStyle(document.querySelector('footer')).display,
                     getComputedStyle(document.querySelector('#workbench')).display]})()

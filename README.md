@@ -24,10 +24,12 @@ Download or clone the repository and open **index.html** in Safari or Chrome wit
 
 Choose **Edit World…** on macOS or **Edit world** in the browser. Drag empty terrain or the background to orbit and scroll to zoom. Click a prop to select it. Drag it directly and release on green to move it. A blocked drop returns it to its starting point.
 
-- Use **Duplicate** or **+ Place**. Point at the planet and click to confirm a green preview. Red means the location is occupied.
+- Open **Build** and choose a thumbnail from Buildings, Nature, Animals, Terrain or Decorations. Click to place on green. Keep clicking to place more copies, then press **Esc** to stop. Red means a location is blocked.
+- Under **Terrain**, choose **Pond** and click clear ground, or drag with **Draw path** and **Erase path**. Each stroke is undoable. Drag from the star field to orbit while using a brush.
+- Click an existing object to reveal rotation, duplication and deletion controls.
 - Use **Q** and **R** to turn the selection or preview in 15° steps. Use **Delete** to remove a selected object.
 - **Undo** and **Redo** step through edits. The **World** menu offers **Restore Starter World**, **Clear World** and **Randomize World**. Each asks for confirmation and can be undone.
-- **Esc** cancels a preview. **Done** leaves the editor. Changes last until you quit or reload.
+- **Esc** cancels a preview. The checkmark leaves the editor. Changes last until you quit or reload.
 
 ## Browser features
 

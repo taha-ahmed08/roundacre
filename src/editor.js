@@ -1,6 +1,7 @@
+import {inventory} from './inventory.js';
 import {generate} from './generate.js';
 import * as T from 'three';
-import {moveTo,turnBy,geometryFor,collision} from './world.js';
+import {moveTo,turnBy,geometryFor} from './world.js';
 import {V,paint} from './models.js';
 
 const $=id=>document.getElementById(id);
@@ -27,31 +28,67 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     ring.visible=point.dot(camera.position.clone().sub(point))>0;
   }
   const ui=$('workbench');
-  const presets=new Map();
-  for(const asset of planet.assets){
-    if(!presets.has(asset.name)||asset.radius<presets.get(asset.name).radius)presets.set(asset.name,asset);
-  }
-  for(const [name] of presets)$('add').add(new Option(name,name));
+  let tool=null,stroke=null,repeat=false;
+  const brush=new T.Group();
+  const edge=new T.Mesh(new T.RingGeometry(.93,1,56),ring.material.clone());
+  const fill=new T.Mesh(new T.CircleGeometry(.94,56),ring.material.clone());
+  fill.material.opacity=.44;brush.add(edge,fill);world.add(brush);brush.visible=false;
+  const panels=inventory(planet,(name,asset)=>{
+    select(null);
+    if(asset){repeat=true;begin(planet.fresh(asset))}
+    else if(name){tool=name;document.body.classList.add('placing');controls()}
+  },replaceWorld);
 
   function controls(){
-    const current=draft||selected;
-    $('add').hidden=!!draft;
-    for(const id of ['copy','remove']){
-      $(id).disabled=!selected;
-      $(id).hidden=!!draft;
-    }
-    $('left').disabled=$('right').disabled=!current;
+    $('context').hidden=!selected||!!draft;
     $('undo').disabled=!planet.history.length;
     $('redo').disabled=!planet.future.length;
-    $('world-menu').hidden=!!draft;
-    $('cancel').hidden=!draft;
+    $('cancel').hidden=!!held;
     const hint=$('hint');
-    hint.dataset.tone=draft&&hovering?(problem?'bad':'good'):'';
-    const name=current?.asset.name;
-    const text=held?name+' · '+(problem||'Release to place'):message||(draft?
-      name+' · '+(!hovering?'Point at the planet to place':problem||'Click to place')+' · Drag to orbit':
-      selected?name+' selected · Drag the object to move':'Drag objects to move · Drag empty space to orbit');
-    if(hint.textContent!==text)hint.textContent=text;
+    const text=message||problem||(tool?(tool==='Pond'?'Pond · Click to place':tool+' · Drag on land'):
+      draft?draft.asset.name+(held?' · Release to place':' · Click to place'):'');
+    hint.hidden=!text;
+    hint.dataset.tone=problem?'bad':hovering?'good':'';
+    if($('feedback').textContent!==text)$('feedback').textContent=text;
+  }
+  function sample(x,y){
+    setRay(x,y);
+    const hit=planet.terrainHit(ray);
+    brush.visible=!!hit;
+    hovering=!!hit;problem='';
+    if(!hit){controls();return null}
+    const n=hit.point.clone().normalize();
+    const pond=tool==='Pond',erase=tool==='Erase path';
+    if(pond)problem=planet.pondIssue(n);
+    else if(!erase)problem=planet.pathIssue(n);
+    brush.position.copy(hit.point);
+    brush.quaternion.setFromUnitVectors(V(0,0,1),hit.normal);
+    brush.scale.setScalar(pond?1.34:erase?.68:.41);
+    edge.material.color.setHex(problem?red:aqua);
+    fill.material.color.setHex(problem?red:pond?0x30dafa:erase?0x9dcc53:0xffba62);
+    controls();
+    return problem?null:n;
+  }
+  function paintAt(x,y){
+    const n=sample(x,y);
+    if(n){
+      const a=stroke.last||n;
+      const steps=Math.ceil(a.distanceTo(n)*60);
+      let prev=a;
+      for(let i=1;i<=Math.max(1,steps);i++){
+        const next=i===steps||!steps?n:a.clone().lerp(n,i/steps).normalize();
+        if(tool==='Draw path'&&planet.pathIssue(next)){prev=null;continue}
+        if(planet.land.stroke(prev||next,next,tool==='Erase path'))stroke.dirty=true;
+        prev=next;
+      }
+    }
+    stroke.last=n;redraw();
+  }
+  function endStroke(commit){
+    if(!stroke)return;
+    if(commit&&stroke.dirty)planet.finishPath();
+    else planet.land.restorePath(planet.terrain.path);
+    stroke=null;controls();redraw();
   }
   function clearMesh(){
     shape?.geometry.dispose();overlay.clear();shape=ghost=null;
@@ -92,6 +129,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     ring.scale.setScalar(Math.max(item.asset.radius,.2)+.095);
   }
   function select(item){
+    panels.close();brush.visible=false;tool=null;repeat=false;
     selected=item;draft=null;message=problem='';hovering=false;last=null;
     document.body.classList.remove('placing');
     clearMesh();controls();draw();redraw();
@@ -107,12 +145,13 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     ray.setFromCamera({x:2*(x-bounds.left)/bounds.width-1,y:1-2*(y-bounds.top)/bounds.height},camera);
   }
   function validate(){
-    const conflict=collision(draft,planet.items);
-    problem=conflict?'Blocked by '+conflict.asset.name.toLowerCase():'';
+    problem=planet.issue(draft);
     controls();draw();
   }
   function project(){
-    if(!draft||!last||dragging||held)return;
+    if(!last||dragging||held||stroke)return;
+    if(tool){sample(...last);return}
+    if(!draft)return;
     setRay(...last);
     const hit=planet.terrainHit(ray);
     hovering=!!hit;
@@ -120,18 +159,29 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     validate();
   }
   function hover(x,y){
-    if(!draft||dragging||held)return;
+    if((!draft&&!tool)||dragging||held)return;
     last=[x,y];project();redraw();
   }
   function click(x,y){
     if(!enabled)return;
+    if(panels.open){panels.close();return}
+    if(tool){
+      if(tool==='Pond'){
+        const n=sample(x,y);
+        if(n&&planet.addPond(n))select(null);
+      }else{stroke={};paintAt(x,y);endStroke(true)}
+      redraw();return;
+    }
     if(!draft){
       setRay(x,y);
       select(planet.pick(ray));
       return;
     }
     hover(x,y);
-    if(hovering&&!problem&&planet.save(draft))select(draft);
+    if(hovering&&!problem&&planet.save(draft)){
+      if(repeat)begin(planet.duplicate(draft));
+      else select(draft);
+    }
   }
   function turn(direction){
     if(!draft&&!selected)return;
@@ -147,7 +197,13 @@ export function editor(planet,world,camera,canvas,redraw,finish){
   }
   // Only start a transaction once the press has crossed the drag threshold.
   function grab(x,y){
-    if(!enabled||draft)return false;
+    if(!enabled||draft||tool==='Pond')return false;
+    panels.close();
+    if(tool){
+      setRay(x,y);
+      if(!planet.terrainHit(ray))return false;
+      stroke={};paintAt(x,y);return true;
+    }
     setRay(x,y);
     const item=planet.pick(ray);
     if(!item)return false;
@@ -161,6 +217,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     return true;
   }
   function carry(x,y){
+    if(stroke){paintAt(x,y);return}
     if(!held)return;
     setRay(x+held.dx,y+held.dy);
     const hit=planet.terrainHit(ray);
@@ -175,6 +232,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     redraw();
   }
   function drop(commit){
+    if(stroke){endStroke(commit);return}
     if(!held)return;
     const result=held.transaction.drop(commit&&!invalid&&!problem);
     held=null;
@@ -190,18 +248,14 @@ export function editor(planet,world,camera,canvas,redraw,finish){
   }
   function cancel(){
     if(dialog.open){dialog.close('cancel');return}
-    if(held){drop(false);return}
-    if(draft){select(selected);return}
+    if(panels.open){panels.close();return}
+    if(held||stroke){drop(false);return}
+    if(draft||tool){select(selected);return}
     setEnabled(false);finish();
   }
   $('edit-world').onclick=()=>setEnabled(true);
   $('done').onclick=()=>{setEnabled(false);finish()};
   $('cancel').onclick=cancel;
-  $('add').onchange=e=>{
-    const asset=presets.get(e.target.value);
-    e.target.value='';e.target.blur();
-    if(asset)begin(planet.fresh(asset));
-  };
   $('copy').onclick=()=>begin(planet.duplicate(selected));
 
   $('left').onclick=()=>turn(1);
@@ -209,10 +263,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
   $('remove').onclick=()=>change(()=>planet.remove(selected));
   $('undo').onclick=()=>change(()=>planet.undo());
   $('redo').onclick=()=>change(()=>planet.redo());
-  $('world-menu').onchange=e=>{
-    const action=e.target.value;
-    e.target.selectedIndex=0;e.target.blur();
-    if(!action)return;
+  function replaceWorld(action){
     $('question').textContent=action+'?';
     const blank=action==='Clear World',starter=action==='Restore Starter World';
     $('explain').textContent=(blank?'Remove every object, path and pond to leave a grassy planet.':
@@ -229,18 +280,20 @@ export function editor(planet,world,camera,canvas,redraw,finish){
   function key(e){
     if(!enabled)return false;
     if(dialog.open||e.target.tagName==='SELECT')return true;
-    if(held){if(e.key==='Escape')drop(false);return true}
+    if(e.key==='Escape'){cancel();e.preventDefault();return true}
+    if(held||stroke)return true;
     const k=e.key.toLowerCase();
     const id=(e.metaKey||e.ctrlKey)?
       (k==='z'?(e.shiftKey?'redo':'undo'):k==='y'?'redo':null):
-      ({q:'left',r:'right',d:'copy',delete:'remove',backspace:'remove',escape:draft?'cancel':'done'})[k];
+      ({q:'left',r:'right',d:'copy',delete:'remove',backspace:'remove',})[k];
     if(!id)return false;
-    if(!$(id).hidden)$(id).click();
+    if(id==='left'||id==='right')turn(id==='left'?1:-1);
+    else if(id==='undo'||id==='redo'||(selected&&!draft))$(id).click();
     e.preventDefault();return true;
   }
   return {setEnabled,click,key,hover,cancel,grab,carry,drop,get enabled(){return enabled},
-    drag(value){dragging=value;if(value&&draft){last=null;hovering=false;draw();controls();redraw()}},
-    leave(){if(draft&&!held){last=null;hovering=false;draw();controls();redraw()}},
+    drag(value){dragging=value;if(value&&(draft||tool)){brush.visible=false;last=null;hovering=false;draw();controls();redraw()}},
+    leave(){if((draft||tool)&&!held){brush.visible=false;last=null;hovering=false;draw();controls();redraw()}},
     update(viewChanged){if(viewChanged){project();showRing()}},
   };
 }

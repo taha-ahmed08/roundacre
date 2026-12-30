@@ -50,7 +50,7 @@ Only the primary display is targeted. The app requests all Spaces, but full-scre
 
 Manual checks still include Finder icon dragging, Dock interactions, edit gestures, switching Spaces, sleep/wake and display changes. CPU, GPU and battery impact have not been benchmarked. Other macOS versions and Intel builds are unverified.
 
-## M2.1 spherical world editing
+## Spherical world editing
 
 ### User controls
 
@@ -60,14 +60,14 @@ Enter **Edit World…** from the macOS globe menu or **Edit world** in the brows
 | --- | --- |
 | Select | Click a visible object. Gold marks the selection. Click bare terrain to clear. |
 | Orbit safely | Drag empty ground or the star field to orbit. During a pending duplication or new placement, dragging still orbits. Scroll to zoom. |
-| Place | Choose an existing type from **+ Place**. Point at the globe and click to confirm a green preview. Red identifies a conflicting footprint. |
+| Place | Open **Build**, choose a thumbnail and click to place on green. The prop remains armed for repeated placement. Red indicates a conflict. |
 | Move | Drag a prop directly. Release on green to commit once. Red, off-globe drops, Escape and pointer cancellation restore its starting pose without adding history. |
 | Duplicate | Choose Duplicate or press **D**, then click a valid location. |
 | Turn | Use the curved arrows or **Q** / **R** for 15° steps around the object's up axis. |
 | Delete | Select an object and use **Delete** or Backspace. |
 | Undo or redo | Use the toolbar, **⌘Z** or **⇧⌘Z**. Ctrl shortcuts also work. |
 | World | Choose Restore Starter World, Clear World or Randomize World. Each requires confirmation and creates one undo step. Reset View affects only the camera. |
-| Exit | Escape cancels a preview first. Done exits directly and discards any unconfirmed preview. |
+| Exit | Escape dismisses the open panel or cancels a tool first. The Done checkmark exits directly and discards any unconfirmed preview. |
 
 ### Drag and world management
 
@@ -80,14 +80,33 @@ Clear World removes all scenery, paths and water, retaining the rolling grassy s
 - **src/world.js** records the vertex and index ranges of 2,218 starter objects in 20 categories. Each has a stable ID, an anchor, a quaternion, a footprint and optional animation and shade samples. Cottages include their chimneys, windmills include their sails, and each fence run moves as one object. Paths, hills and pond shapes are terrain.
 - **src/editor.js** converts pointer coordinates relative to the WebGL canvas into rays. Visible triangle ranges resolve to owners. Terrain intersections supply actual mesh positions and interpolated normals in planet coordinates. Quaternion transport carries orientation across the poles without a longitude seam.
 - The static geometry remains batched. Placement previews use a separate temporary mesh. Confirmed edits update the batch, moving parts and contact shading. History retains up to 80 edits using shared object records. New edits clear the redo branch.
-- Placement is continuous across land and water. Clearance uses approximate circular footprints and multiple samples along fences. Ground cover can sit beneath scenery. Overhanging branches, roofs and sails can intersect, and broad rigid models may clip steep slopes. Large buildings may require clearing space first.
-- Changes stay in memory until the app quits or the page reloads. The temporary selector reuses existing models. Inventory is deferred to M3.
+- Placement follows continuous surface coordinates and checks terrain suitability. Clearance uses approximate circular footprints and multiple samples along fences. Ground cover can sit beneath scenery. Overhanging branches, roofs and sails can intersect, and broad rigid models may clip steep slopes. Large buildings may require clearing space first.
+- Changes stay in memory until the app quits or the page reloads. World replacement always starts with fresh terrain. Undo and redo retain the terrain edits of the previous layout.
 
 ### Verification
 
 Run `node --test tests/world.test.js` after `npm ci`. The tests compare approved M1 mesh buffers, check 264 latitude/longitude samples plus both poles and eight near-pole samples, reject far-side selections, and exercise editing, branching history, animation ownership and shade restoration. Rebuild the app before running the native check above.
 
 M2.1 browser checks covered dragging a hen, a blocked drop onto a cow, single-step undo, background dragging, confirmation cancellation, blank terrain, randomization and starter restoration. Seven automated tests passed, including direct movement at both poles, rollback and world replacement history. The arm64 native check verified the editor opened, closed via its WebKit bridge, and returned to a rendered click-through desktop with controls hidden. Full interactive gesture testing was performed in the browser. The M1 platform limitations remain.
+
+## M3 inventory and terrain
+
+### Interface
+
+The floating toolbar holds Build, Undo, Redo, World and a Done checkmark. Build and World are mutually exclusive popovers. Click the active button again, click outside or press Escape to collapse a panel. Rotation, duplication and deletion appear only with a selection. Wallpaper mode hides the entire editor. Adjust Desktop remains separate.
+
+**src/inventory.js** renders and caches thumbnails on first use with a temporary Three.js renderer. It uses the original model geometry, both cottage palettes, the windmill rotor and small 3D patches of the terrain material. It releases its WebGL context after rendering. Only the current category appears in the scrollable grid. The five tabs are Buildings, Nature, Animals, Terrain and Decorations. Placement has no inventory counts or artificial quantity limits. Each copy still consumes memory and geometry.
+
+### Terrain editing
+
+- **Pond** sculpts an irregular depression into the globe and uses the same radial water level, shallows and sand as starter ponds. Click once per pond. Ponds clear nearby grass, flowers, pebbles, rocks and shrubs as part of the same undo action. Existing buildings, trees, animals, fences and other ponds require clearance.
+- **Draw path** and **Erase path** paint signed distances directly on the terrain vertices. Drag connected strokes, including across face boundaries and poles. The eraser works on original and drawn paths. Pebbles are separate editable objects. Start a drag on the sky to orbit with a brush active. Escape cancels the current stroke or exits the tool.
+- Placement checks include animal habitat, shoreline proximity for jetties, and building clearance from water in both placement orders. Checks use approximate footprints. Paths avoid water and buildings. Terrain detail is limited by the original mesh resolution.
+- **src/world.js** includes the pond centers, path samples and base layout in history. Each finished brush stroke and pond is one undo step. Restoring, clearing and randomizing reset terrain edits. Layouts and edits remain session-only.
+
+### M3 checks
+
+Nine Node tests passed, including starter mesh comparisons, water and building exclusions, pond edits on all three base layouts, a path through a pole, local erasure, and terrain history across object edits and world replacement. Browser checks covered the five categories, contextual controls, repeated placement, dragging, regeneration, ponds, connected paths and partial erasure. The arm64 app built and passed local signature verification. The native smoke test exercised all five tabs, checked generated preview images and confirmed hidden editor UI, desktop click-through, rendered pixels and paused frame count. Individual terrain gestures were tested in the browser.
 
 ## Permanent Git workflow
 
@@ -101,6 +120,6 @@ M2.1 browser checks covered dragging a hen, a blocked drop onto a cow, single-st
 | --- | --- | --- |
 | M0 | Approved | Browser prototype, visual design, and camera controls |
 | M1 | Approved (v0.2.0) | macOS wallpaper integration and view controls |
-| M2 / M2.1 | Awaiting approval | Spherical editing, direct dragging and world management |
-| M3 | Deferred | Inventory |
+| M2 / M2.1 | Approved (v0.3.0) | Spherical editing, direct dragging and world management |
+| M3 | Awaiting approval | Inventory, compact editing controls, ponds and connected paths |
 | Later milestones | Unscheduled | Persistence and progression |
