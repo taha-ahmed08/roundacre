@@ -97,6 +97,14 @@ The floating toolbar holds Build, Undo, Redo, World and a Done checkmark. Build 
 
 **src/inventory.js** renders and caches thumbnails on first use with a temporary Three.js renderer. It uses the original model geometry, both cottage palettes, the windmill rotor and small 3D patches of the terrain material. It releases its WebGL context after rendering. Only the current category appears in the scrollable grid. The five tabs are Buildings, Nature, Animals, Terrain and Decorations. Placement has no inventory counts or artificial quantity limits. Each copy still consumes memory and geometry.
 
+### Drawing refinements
+
+Build and World share the same gold button treatment. Starter water highlights remain visible as fixed scenery. Ripple is excluded from the inventory, selection, duplication and random generation.
+
+- **Terrain → Water** paints a continuous channel. Join strokes or brush adjacent strips to widen a lake. **Erase water** locally restores land, including in existing ponds. Samples combine by signed distance with the original water field. All connected water uses the same spherical level and sand shader. The editor protects buildings, trees, fences and animals and clears small ground details during painting.
+- **Decorations → Fence** draws connected posts and rails. Follow a curve, return near the first post to close a loop, or start and finish near existing posts to snap. **src/fence.js** samples the terrain along the stroke. Water, occupied locations and retracing rails are blocked. Exit the brush, select a drawn run and choose Delete to remove it. Drawn runs are terrain-bound and edited by deleting and redrawing.
+- Each completed stroke is one history entry. Escape cancels a pending stroke. Invalid strokes revert on release. Brush widths and snapping tolerances are fixed in world units.
+
 ### Terrain editing
 
 - **Pond** sculpts an irregular depression into the globe and uses the same radial water level, shallows and sand as starter ponds. Click once per pond. Ponds clear nearby grass, flowers, pebbles, rocks and shrubs as part of the same undo action. Existing buildings, trees, animals, fences and other ponds require clearance.
@@ -106,7 +114,7 @@ The floating toolbar holds Build, Undo, Redo, World and a Done checkmark. Build 
 
 ### M3 checks
 
-Nine Node tests passed, including starter mesh comparisons, water and building exclusions, pond edits on all three base layouts, a path through a pole, local erasure, and terrain history across object edits and world replacement. Browser checks covered the five categories, contextual controls, repeated placement, dragging, regeneration, ponds, connected paths and partial erasure. The arm64 app built and passed local signature verification. The native smoke test exercised all five tabs, checked generated preview images and confirmed hidden editor UI, desktop click-through, rendered pixels and paused frame count. Individual terrain gestures were tested in the browser.
+Eleven Node tests passed, including starter mesh comparisons, water and building exclusions, pond edits on all three base layouts, a path through a pole, local erasure, terrain history across object edits and world replacement, polar water strokes and curved fence closure. Browser checks also verified joined waterways, erasure, fence joins, deletion and undo. Browser checks covered the five categories, contextual controls, repeated placement, dragging, regeneration, ponds, connected paths and partial erasure. The arm64 app built and passed local signature verification. The native smoke test exercised all five tabs, checked generated preview images and confirmed hidden editor UI, desktop click-through, rendered pixels and paused frame count. Individual terrain gestures were tested in the browser.
 
 ## Permanent Git workflow
 

@@ -1,3 +1,4 @@
+import {fenceRun} from './fence.js';
 import {inventory} from './inventory.js';
 import {generate} from './generate.js';
 import * as T from 'three';
@@ -39,13 +40,20 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     else if(name){tool=name;document.body.classList.add('placing');controls()}
   },replaceWorld);
 
+  const drawing=()=>['Water','Erase water','Fence'].includes(tool);
+  let rails=null;
+  function clearRails(){
+    if(rails){world.remove(rails);rails.geometry.dispose();rails=null}
+  }
   function controls(){
+    $('copy').hidden=selected?.asset.name==='Fence';
+    $('left').hidden=$('right').hidden=!!selected?.asset.source;
     $('context').hidden=!selected||!!draft;
     $('undo').disabled=!planet.history.length;
     $('redo').disabled=!planet.future.length;
     $('cancel').hidden=!!held;
     const hint=$('hint');
-    const text=message||problem||(tool?(tool==='Pond'?'Pond · Click to place':tool+' · Drag on land'):
+    const text=message||problem||(tool?(tool==='Pond'?'Pond · Click to place':tool+' · Drag to draw'):
       draft?draft.asset.name+(held?' · Release to place':' · Click to place'):'');
     hint.hidden=!text;
     hint.dataset.tone=problem?'bad':hovering?'good':'';
@@ -59,18 +67,50 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     if(!hit){controls();return null}
     const n=hit.point.clone().normalize();
     const pond=tool==='Pond',erase=tool==='Erase path';
-    if(pond)problem=planet.pondIssue(n);
+    if(drawing())problem=planet.brushIssue(tool,n);
+    else if(pond)problem=planet.pondIssue(n);
     else if(!erase)problem=planet.pathIssue(n);
     brush.position.copy(hit.point);
     brush.quaternion.setFromUnitVectors(V(0,0,1),hit.normal);
-    brush.scale.setScalar(pond?1.34:erase?.68:.41);
+    brush.scale.setScalar(pond?1.34:tool==='Fence'?.24:tool==='Water'?.72:tool==='Erase water'?.94:erase?.68:.41);
     edge.material.color.setHex(problem?red:aqua);
-    fill.material.color.setHex(problem?red:pond?0x30dafa:erase?0x9dcc53:0xffba62);
+    fill.material.color.setHex(problem?red:pond||tool==='Water'?0x30dafa:erase?0x9dcc53:0xffba62);
     controls();
     return problem?null:n;
   }
   function paintAt(x,y){
     const n=sample(x,y);
+    if(drawing()){
+      if(stroke.failed||!n){
+        stroke.failed||=problem||'Outside planet';
+        problem=stroke.failed+' · Release to cancel';controls();return;
+      }
+      stroke.points??=[];
+      const list=stroke.points;
+      const start=list.at(-1);
+      const steps=start?Math.ceil(start.distanceTo(n)*58):1;
+      const added=[];
+      for(let i=1;i<=steps;i++){
+        const p=start?start.clone().lerp(n,i/steps).normalize():n;
+        if(planet.brushIssue(tool,p)){stroke.failed='Blocked';problem='Blocked · Release to cancel';controls();return}
+        if(!start||p.distanceTo(list.at(-1))>.009){
+          added.push(p);list.push(p);
+        }
+      }
+      if(tool==='Fence'){
+        list[0]=planet.snapPost(list[0]);
+        if(planet.fenceOverlap(list)){
+          stroke.failed='Overlapping fence';message='';problem='Overlapping fence · Release to cancel';controls();return;
+        }
+        clearRails();
+        const run=fenceRun(planet,list);
+        if(run){
+          rails=new T.Mesh(run.source,paint);world.add(rails);
+          if(run.closed){message='Closed enclosure';controls()}else message='';
+        }
+      }else if(added.length)planet.land.waterBrush(added,tool==='Erase water');
+      redraw();return;
+    }
     if(n){
       const a=stroke.last||n;
       const steps=Math.ceil(a.distanceTo(n)*60);
@@ -86,6 +126,18 @@ export function editor(planet,world,camera,canvas,redraw,finish){
   }
   function endStroke(commit){
     if(!stroke)return;
+    if(drawing()){
+      const list=stroke.points||[];
+      clearRails();message='';
+      if(tool==='Fence'){
+        if(commit&&!stroke.failed&&list.length>1){
+          list[list.length-1]=planet.snapPost(list.at(-1));
+          planet.finishFence(list);
+        }
+      }else if(commit&&!stroke.failed)planet.finishWater(list,tool==='Erase water');
+      else planet.land.sculpt(planet.terrain.ponds);
+      stroke=null;controls();redraw();return;
+    }
     if(commit&&stroke.dirty)planet.finishPath();
     else planet.land.restorePath(planet.terrain.path);
     stroke=null;controls();redraw();
@@ -100,7 +152,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     if(held){
       if(!ring.parent)overlay.add(ring);
     }else if(!shape){
-      const base=planet.starter[item.asset.index];
+      const base=item.asset.source?item:planet.starter[item.asset.index];
       shape=new T.Mesh(geometryFor(planet.source,[base]),tint);
       shape.matrixAutoUpdate=false;
       overlay.add(shape,ring);
@@ -184,7 +236,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     }
   }
   function turn(direction){
-    if(!draft&&!selected)return;
+    if(!draft&&(!selected||selected.asset.source))return;
     const item=turnBy(draft||selected,direction*Math.PI/12);
     if(draft){draft=item;validate();redraw()}
     else if(planet.save(item))select(item);
@@ -206,7 +258,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     }
     setRay(x,y);
     const item=planet.pick(ray);
-    if(!item)return false;
+    if(!item||item.asset.source)return false;
     const rect=canvas.getBoundingClientRect();
     const anchor=world.localToWorld(item.point.clone()).project(camera);
     held={transaction:planet.grab(item),dx:rect.left+(anchor.x+1)*rect.width/2-x,
@@ -288,6 +340,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
       ({q:'left',r:'right',d:'copy',delete:'remove',backspace:'remove',})[k];
     if(!id)return false;
     if(id==='left'||id==='right')turn(id==='left'?1:-1);
+    else if($(id).hidden)return true;
     else if(id==='undo'||id==='redo'||(selected&&!draft))$(id).click();
     e.preventDefault();return true;
   }

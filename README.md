@@ -26,6 +26,7 @@ Choose **Edit World…** on macOS or **Edit world** in the browser. Drag empty t
 
 - Open **Build** and choose a thumbnail from Buildings, Nature, Animals, Terrain or Decorations. Click to place on green. Keep clicking to place more copies, then press **Esc** to stop. Red means a location is blocked.
 - Under **Terrain**, choose **Pond** and click clear ground, or drag with **Draw path** and **Erase path**. Each stroke is undoable. Drag from the star field to orbit while using a brush.
+- Use **Terrain → Water** to draw rivers or fill a lake with overlapping strokes. **Erase water** restores land. Under **Decorations**, drag with **Fence** and return to the first post to close a loop. Exit the tool to select and delete a run.
 - Click an existing object to reveal rotation, duplication and deletion controls.
 - Use **Q** and **R** to turn the selection or preview in 15° steps. Use **Delete** to remove a selected object.
 - **Undo** and **Redo** step through edits. The **World** menu offers **Restore Starter World**, **Clear World** and **Randomize World**. Each asks for confirmation and can be undone.

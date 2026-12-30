@@ -21,12 +21,12 @@ export function generate(planet,seed=Math.random()*4294967296){
   }
   function place(name,n,face=null){
     const asset=pick(bank.get(name)),r=asset.radius;
-    const water=['Duck','Lily pad','Ripple'].includes(name);
+    const water=['Duck','Lily pad'].includes(name);
     const s=shore(n);
     if(water?s> -r-.1:s<r+.15)return;
     if(!water&&!face&&trail(n)<r*.74)return;
     const point=n.clone().multiplyScalar(height(n));
-    if(!['Grass','Flower','Ripple'].includes(name)&&items.some(i=>
+    if(!['Grass','Flower'].includes(name)&&items.some(i=>
       point.distanceToSquared(i.point)<(r+i.asset.radius+.12)**2))return;
     let obj=moveTo(planet.fresh(asset),{point,normal:n});
     let angle=rand(0,6.283);
@@ -54,7 +54,7 @@ export function generate(planet,seed=Math.random()*4294967296){
   }
   for(const lake of lakes){
     for(let j=0;j<4;j++)place('Duck',near(lake.center,1.55));
-    for(let j=0;j<22;j++)place(j%3?'Ripple':'Lily pad',near(lake.center,3));
+    for(let j=0;j<8;j++)place('Lily pad',near(lake.center,3));
   }
   for(let j=0;j<19;j++){
     const n=anywhere(),kind=pick(['Cow','Sheep','Hen']);

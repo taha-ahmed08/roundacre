@@ -144,6 +144,23 @@ export function ground(blank=false){
     if(changed)land.needsUpdate=true;
     return changed;
   };
+  // Preview only the newly touched cap. History stores the same brush
+  // samples in planet coordinates so overlapping strokes have a common rim.
+  mesh.waterBrush=(points,erase)=>{
+    const {position,land}=geo.attributes;
+    for(const center of points){
+      for(let i=0;i<directions.length;i++){
+        const n=directions[i],sq=n.distanceToSquared(center);
+        if(sq>.03)continue;
+        const d=brushBank(land.getY(i),sqrt(sq)*10,erase);
+        if(d===land.getY(i))continue;
+        position.setXYZ(i,...n.clone().multiplyScalar(height(n,d)).toArray());
+        land.setY(i,d);
+      }
+    }
+    position.needsUpdate=land.needsUpdate=true;
+    geo.boundingSphere=null;
+  };
   mesh.sculpt=ponds=>{
     const {position,land}=geo.attributes;
     directions.forEach((n,i)=>{
@@ -180,6 +197,14 @@ export function pondBank(n,center){
 }
 export function waterDistance(n,blank,ponds){
   let d=blank?5:shore(n);
-  for(const center of ponds)d=min(d,pondBank(n,center));
+  for(const entry of ponds){
+    if(!entry.points){d=min(d,pondBank(n,entry));continue}
+    let sq=Infinity;
+    for(const p of entry.points)sq=min(sq,n.distanceToSquared(p));
+    if(sq<=.03)d=brushBank(d,sqrt(sq)*10,entry.erase);
+  }
   return d;
+}
+function brushBank(old,distance,erase){
+  return erase?max(old,.94-distance):min(old,distance-.72);
 }

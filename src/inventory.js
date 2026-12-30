@@ -7,8 +7,8 @@ const groups={
   Buildings:['Cottage','Blue roof','Windmill','Jetty'],
   Nature:['Pine','Cherry tree','Apple tree','Tree','Shrub','Grass','Reeds','Lily pad'],
   Animals:['Cow','Sheep','Hen','Duck'],
-  Terrain:['Pond','Draw path','Erase path'],
-  Decorations:['Fence','Flower','Rock','Pebble','Ripple']
+  Terrain:['Pond','Water','Erase water','Draw path','Erase path'],
+  Decorations:['Fence','Flower','Rock','Pebble']
 };
 const paths={
   Buildings:'M3 11 12 3l9 8M5 10v11h14V10M10 21v-7h4v7',
@@ -38,10 +38,14 @@ function patch(planet,name){
   const pos=grid.attributes.position,land=[],color=[],indices=[];
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=-pos.getY(i),n=V(x,10,z).normalize();
-    const bank=name==='Pond'?pondBank(n,V(0,1)):5;
+    let bank=name==='Pond'?pondBank(n,V(0,1)):5;
+    if(name==='Water'||name==='Erase water'){
+      bank=Math.abs(x-.55*Math.sin(1.7*z))-.72;
+      if(name==='Erase water')bank=Math.max(bank,.46-Math.abs(z));
+    }
     let path=Math.abs(x-.48*Math.sin(1.5*z))-.52;
     if(name==='Erase path')path=Math.max(path,.57-Math.abs(z));
-    land.push(name==='Pond'?2:path,bank,1);
+    land.push(name.endsWith('path')?path:2,bank,1);
     color.push(.34,.65,.085);
     pos.setXYZ(i,x,height(n,bank)-10,z);
   }
@@ -114,7 +118,7 @@ export function inventory(planet,choose,replace){
         choices.sort((a,b)=>a.radius-b.radius)[Math.floor(choices.length*.35)];
       const tile=document.createElement('button');
       tile.title=name;tile.textContent=name;
-      tile.onclick=()=>{close();choose(name,asset)};
+      tile.onclick=()=>{close();choose(name,name==='Fence'?null:asset)};
       entries.push({tile,group,name,asset});
     }
   }

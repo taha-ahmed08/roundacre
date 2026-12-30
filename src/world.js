@@ -2,6 +2,7 @@ import * as T from 'three';
 import {Model,V,paint} from './models.js';
 import {height,ground,patches,waterDistance,pondBank} from './terrain.js';
 import {village} from './village.js';
+import {fenceRun} from './fence.js';
 import {farm} from './animals.js';
 import {garden} from './garden.js';
 
@@ -89,7 +90,7 @@ export function geometryFor(source,items){
   const positions=new Float32Array(nv*3), colors=new Float32Array(nv*3), indices=new Uint32Array(ni);
   let vertex=0,index=0;
   for(const item of items){
-    copyPart(source,item.asset,vertex,positions,colors,indices,index,item.matrix);
+    copyPart(item.asset.source||source,item.asset,vertex,positions,colors,indices,index,item.matrix);
     vertex+=item.asset.vertices;index+=item.asset.count;
   }
   const g=new T.BufferGeometry();
@@ -199,6 +200,70 @@ export class Planet {
     this.future.length=0;
     this.apply(items,blank,terrain);
   }
+  brushIssue(tool,n){
+    const fence=tool==='Fence',erase=tool==='Erase water';
+    const point=n.clone().multiplyScalar(10);
+    if(fence&&waterDistance(n,this.blank,this.terrain.ponds)<.32)return 'Too close to water';
+    for(const item of this.items){
+      const {name,radius}=item.asset;
+      if(detail.has(name)||fence&&name==='Fence')continue;
+      if(!erase&&['Duck','Lily pad'].includes(name))continue;
+      const margin=(name==='Cottage'?1.18:1)*radius+(fence?.23:erase?1.6:1.39);
+      for(const p of item.centers){
+        if(p.distanceToSquared(point)<margin*margin)
+          return 'Blocked by '+name.toLowerCase();
+      }
+    }
+    return '';
+  }
+  finishWater(points,erase){
+    if(!points.length||points.some(n=>this.brushIssue(erase?'Erase water':'Water',n))){
+      this.land.sculpt(this.terrain.ponds);return false;
+    }
+    if(erase&&points.every(n=>waterDistance(n,this.blank,this.terrain.ponds)>1.55)){
+      this.land.sculpt(this.terrain.ponds);return false;
+    }
+    const ponds=[...this.terrain.ponds,{points,erase}];
+    const items=this.items.filter(i=>!detail.has(i.asset.name)||
+      !(erase?i.asset.name==='Ripple':true)||!points.some(n=>i.point.clone().normalize().distanceToSquared(n)<.023));
+    this.commit(items,this.blank,{...this.terrain,ponds});
+    return true;
+  }
+  snapPost(n){
+    let nearest=n,best=.065;
+    for(const item of this.items)if(item.asset.name==='Fence'){
+      for(const p of item.shadows){
+        const d=n.distanceTo(p.n);
+        if(d<best){best=d;nearest=p.n}
+      }
+    }
+    return nearest;
+  }
+  fenceOverlap(line){
+    // Permit joins at end posts, but reject retracing an existing rail.
+    for(const item of this.items){
+      if(item.asset.name!=='Fence')continue;
+      let length=0;
+      const centers=item.centers.map(c=>c.clone().normalize());
+      for(let i=1;i<line.length;i++){
+        if(centers.some(c=>c.distanceToSquared(line[i])<.0012)){
+          length+=line[i-1].distanceTo(line[i]);
+          if(length>.087)return true;
+        }else length=0;
+      }
+    }
+    return false;
+  }
+  finishFence(line){
+    if(this.fenceOverlap(line)||line.some(n=>this.brushIssue('Fence',n)))return false;
+    const run=fenceRun(this,line);
+    if(!run)return false;
+    const {source,centers,shadows}=run;
+    const asset={name:'Fence',source,origin:centers[0],up:line[0],radius:.23,shadows,
+      first:0,vertex:0,vertices:source.attributes.position.count,count:source.index.count};
+    this.commit([...this.items,{...this.fresh(asset),centers,shadows}]);
+    return true;
+  }
   pathIssue(n){
     if(waterDistance(n,this.blank,this.terrain.ponds)<.66)return 'Too close to water';
     for(const item of this.items){
@@ -212,7 +277,8 @@ export class Planet {
   }
   issue(candidate){
     const {name,radius}=candidate.asset;
-    const aquatic=['Duck','Lily pad','Ripple'].includes(name);
+    if(name==='Ripple'||name==='Fence'&&!this.items.some(i=>i.id===candidate.id))return 'Use a drawing tool';
+    const aquatic=['Duck','Lily pad'].includes(name);
     for(const p of candidate.centers){
       const d=waterDistance(p.clone().normalize(),this.blank,this.terrain.ponds);
       if(aquatic&&d> -radius*.7)return 'Needs water';
@@ -268,7 +334,10 @@ export class Planet {
   pick(ray){
     const hit=ray.intersectObjects([this.batch,this.animated],true)[0];
     if(!hit||hit.distance>(this.terrainHit(ray)?.distance??Infinity)+.001)return null;
-    if(hit.object===this.batch)return this.items[this.ends.findIndex(end=>hit.faceIndex*3<end)];
+    if(hit.object===this.batch){
+      const owner=this.items[this.ends.findIndex(end=>hit.faceIndex*3<end)];
+      return owner.asset.name==='Ripple'?null:owner;
+    }
     return hit.object.parent.userData.owner;
   }
 }

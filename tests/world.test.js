@@ -231,3 +231,41 @@ test('connected paths cross a pole, erase locally and survive prop edits, redo a
   world.undo();assert.deepEqual(world.land.readPath(),path);
   world.redo();assert.equal(world.terrain.path,null);
 });
+
+test('drawing and erasing connected water across a pole with cancellation and history',()=>{
+  world.commit([],true);
+  const stream=Array.from({length:49},(_,i)=>sphere(0,66+i));
+  const dry=checksum(world.land.geometry);
+  world.land.waterBrush(stream,false);
+  world.land.sculpt(world.terrain.ponds);
+  assert.equal(checksum(world.land.geometry),dry);
+  assert.ok(world.finishWater(stream,false));
+  const wet=checksum(world.land.geometry);
+  for(const n of stream){
+    face(n);assert.ok(world.terrainHit(ray).point.length()<9.76);
+    assert.ok(world.brushIssue('Fence',n));
+  }
+  assert.ok(world.finishWater([V(0,1)],true));
+  face(V(0,1));assert.ok(world.terrainHit(ray).point.length()>9.8);
+  world.undo();assert.equal(checksum(world.land.geometry),wet);
+  world.undo();assert.equal(checksum(world.land.geometry),dry);
+  world.redo();assert.equal(checksum(world.land.geometry),wet);
+  world.redo();assert.ok(!world.pathIssue(V(0,1)));
+});
+
+test('curved fences close, snap, validate, delete and undo as runs',()=>{
+  world.commit([],true);
+  const loop=Array.from({length:91},(_,i)=>sphere(i*4,76));
+  assert.ok(world.finishFence(loop));
+  const fence=world.items[0];
+  assert.ok(fence.centers[0].distanceTo(fence.centers.at(-1))<1e-6);
+  assert.ok(world.snapPost(sphere(1,76)).distanceTo(loop[0])<1e-6);
+  assert.ok(!world.finishFence(loop));
+  assert.ok(!world.finishWater([loop[0]],false));
+  world.remove(fence);assert.equal(world.items.length,0);
+  world.undo();assert.equal(world.items[0],fence);
+  world.redo();assert.ok(world.finishWater([loop[0]],false));
+  assert.ok(!world.finishFence(loop));
+  world.commit(world.starter,false);
+  assert.ok(!world.save(world.duplicate(get('Ripple'))));
+});
