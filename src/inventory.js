@@ -118,7 +118,7 @@ export function inventory(planet,choose,replace){
         choices.sort((a,b)=>a.radius-b.radius)[Math.floor(choices.length*.35)];
       const tile=document.createElement('button');
       tile.title=name;tile.textContent=name;
-      tile.onclick=()=>{close();choose(name,name==='Fence'?null:asset)};
+      tile.onclick=()=>{close();choose(name,['Fence','Jetty'].includes(name)?null:asset)};
       entries.push({tile,group,name,asset});
     }
   }

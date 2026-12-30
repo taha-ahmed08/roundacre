@@ -131,3 +131,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M2 / M2.1 | Approved (v0.3.0) | Spherical editing, direct dragging and world management |
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | Later milestones | Unscheduled | Persistence and progression |
+
+## M4 checkpoints
+
+1. **Drawing** — Build → Buildings → Jetty draws boardwalks on land and water. Start or end near a deck to join. Delete and redraw individual runs. Water, paths, fences and decks sample the arc up to the first obstruction, then resume from the last valid sample. Release keeps that progress as one edit. Escape cancels. Checks use foundation dimensions, trunks and sampled runs. The original dock remains a starter prop.

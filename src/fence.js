@@ -44,3 +44,44 @@ export function fenceRun(planet,line){
   const source=m.mesh().geometry;
   return {source,centers,shadows,closed};
 }
+
+// A shared cross section at each bend keeps adjoining plank edges together.
+// Build in planet coordinates so there is no preferred compass direction.
+export function boardwalk(planet,line){
+  if(line.length<2)return null;
+  const m=new Model(),centers=[],shadows=[];
+  const nodes=[line[0]];
+  for(let i=1;i<line.length;i++){
+    const a=nodes.at(-1),steps=Math.ceil(a.distanceTo(line[i])*40);
+    for(let j=1;j<=steps;j++)nodes.push(a.clone().lerp(line[i],j/steps).normalize());
+  }
+  if(nodes.length<2)return null;
+  let prev,travel=0;
+  for(let i=0;i<nodes.length;i++){
+    const n=nodes[i],h=height(n,waterDistance(n,planet.blank,planet.terrain.ponds));
+    const c=n.clone().multiplyScalar(h+.19);
+    const dir=V().subVectors(nodes[i+1]||n,nodes[i-1]||n);
+    if(dir.lengthSq()<1e-10)dir.subVectors(n,nodes[i-1]);
+    const side=V().crossVectors(n,dir).normalize();
+    const edge=[-1,1].map(k=>c.clone().addScaledVector(side,k*.45));
+    if(prev){
+      travel+=c.distanceTo(prev.c);
+      // Warp each box into the two end frames of this plank.
+      const first=m.positions.length;
+      m.box(i%4?0xcb874d:0xebac61,0,0,0,1,1,1);
+      for(let j=first;j<m.positions.length;j+=3){
+        const [x,y,z]=m.positions.slice(j,j+3),k=x>0?1:0;
+        const p=z>0?edge[k]:prev.edge[k],other=z>0?prev.edge[k]:edge[k];
+        p.clone().lerp(other,.022).addScaledVector(z>0?n:prev.n,y*.12).toArray(m.positions,j);
+      }
+    }
+    if(!i||travel>=1.28||i===nodes.length-1&&travel>.52){
+      for(const p of edge)m.beam(0x925332,p.clone().addScaledVector(n,-.58).toArray(),p.clone().addScaledVector(n,.21).toArray(),.15,.15,true);
+      shadows.push({n,r2:.004,strength:.45});travel=0;
+    }
+    // cap joins for perpendicular extensions
+    if(!i||i===nodes.length-1)m.beam(0xb97440,c.clone().addScaledVector(n,-.065).toArray(),c.clone().addScaledVector(n,.052).toArray(),1,1,true);
+    centers.push(c);prev={c,edge,n};
+  }
+  return {source:m.mesh().geometry,centers,shadows};
+}

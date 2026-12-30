@@ -286,3 +286,35 @@ test('legacy pond centers survive erasing, redrawing and history',()=>{
   world.undo();assert.equal(checksum(world.land.geometry),original);
   world.redo();world.redo();assert.ok(wet());
 });
+
+import {extend} from '../src/drawing.js';
+test('ground contacts and incremental progress survive blocked samples',()=>{
+  world.apply([get('Tree')],true);
+  const tree=get('Tree'),n=tree.asset.up;
+  const edge=n.clone().addScaledVector(V().crossVectors(n,V(0,1)).normalize(),tree.asset.radius*.09).normalize();
+  assert.equal(world.brushIssue('Fence',edge),'');
+  for(const tool of ['Water','Fence','Jetty','Draw path']){
+    const list=[];
+    extend(world,tool,list,n.clone().addScaledVector(V(0,1),1).normalize());
+    assert.ok(extend(world,tool,list,n).issue);
+    assert.ok(list.length>2);
+    const end=list.at(-1);
+    extend(world,tool,list,n);
+    assert.ok(end.distanceTo(list.at(-1))<.018);
+    assert.ok(list.every(p=>!world.brushIssue(tool,p)));
+  }
+});
+test('boardwalk from land through water, corner, extension and deletion',()=>{
+  world.apply([],true);
+  world.finishWater([V(0,1)],false);
+  const line=[];
+  for(const n of [sphere(0,75),V(0,1),sphere(90,81)])extend(world,'Jetty',line,n);
+  assert.ok(world.finishFence(line,'Jetty'));
+  const dock=world.items[0];
+  assert.ok(dock.centers.some(p=>p.length()<10));
+  assert.ok(dock.asset.source.attributes.position.array.every(Number.isFinite));
+  assert.ok(world.snapPost(sphere(90,81.1),'Jetty').distanceTo(line.at(-1))<.01);
+  assert.ok(world.finishFence([line.at(-1),sphere(90,66)],'Jetty'));
+  world.remove(dock);world.undo();assert.equal(world.items.length,2);
+  world.redo();assert.equal(world.items.length,1);
+});

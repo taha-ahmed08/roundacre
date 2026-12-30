@@ -1,8 +1,8 @@
 import * as T from 'three';
-import {Model,V,paint} from './models.js';
+import {Model,V,paint,basis} from './models.js';
 import {height,ground,patches,waterDistance,pondBank} from './terrain.js';
 import {village} from './village.js';
-import {fenceRun} from './fence.js';
+import {fenceRun,boardwalk} from './fence.js';
 import {farm} from './animals.js';
 import {garden} from './garden.js';
 
@@ -28,7 +28,24 @@ class Catalog extends Model {
 }
 
 const detail=new Set(['Grass','Pebble','Ripple','Flower']);
-function pose(id,asset,point=asset.origin,orientation=new T.Quaternion()){
+// Signed clearance from ground contact, independent of eaves and foliage.
+export function clearance(item,n){
+  const {name,radius,up,yaw}=item.asset;
+  if(name==='Cottage'||name==='Jetty'&&!item.asset.line){
+    const local=n.clone().multiplyScalar(10).applyMatrix4(item.matrix.clone().invert())
+      .applyMatrix4(basis(up,name==='Jetty'?1.02:yaw,1,item.asset.origin.length()).invert());
+    if(local.y< -5)return Infinity;
+    const s=radius/2.3;
+    return Math.hypot(Math.max(0,Math.abs(local.x)-(name==='Jetty'?.46:2.01*s)),
+      Math.max(0,Math.abs(local.z)-(name==='Jetty'?1:1.68*s)));
+  }
+  const r=['Tree','Apple tree','Cherry tree','Pine'].includes(name)?radius*.26:
+    name==='Windmill'?radius*.95:name==='Fence'?.13:radius;
+  let d=Infinity;
+  for(const c of item.centers)d=Math.min(d,c.clone().normalize().distanceToSquared(n));
+  return Math.sqrt(d)*10-r;
+}
+export function pose(id,asset,point=asset.origin,orientation=new T.Quaternion()){
   const matrix=new T.Matrix4().makeRotationFromQuaternion(orientation);
   matrix.setPosition(point.clone().sub(asset.origin.clone().applyQuaternion(orientation)));
   const up=asset.up.clone().applyQuaternion(orientation);
@@ -201,18 +218,18 @@ export class Planet {
     this.apply(items,blank,terrain);
   }
   brushIssue(tool,n){
-    const fence=tool==='Fence',erase=tool==='Erase water';
-    const point=n.clone().multiplyScalar(10);
-    if(fence&&waterDistance(n,this.blank,this.terrain.ponds)<.32)return 'Too close to water';
+    const fence=tool==='Fence',jetty=tool==='Jetty',erase=tool==='Erase water';
+    if(tool==='Erase path')return '';
+    const path=tool==='Draw path';
+    if((fence||path)&&waterDistance(n,this.blank,this.terrain.ponds)<(path?.66:.32))return 'Too close to water';
     for(const item of this.items){
-      const {name,radius}=item.asset;
-      if(detail.has(name)||fence&&name==='Fence')continue;
-      if(!erase&&['Duck','Lily pad'].includes(name))continue;
-      const margin=(name==='Cottage'?1.18:1)*radius+(fence?.23:erase?1.6:1.39);
-      for(const p of item.centers){
-        if(p.distanceToSquared(point)<margin*margin)
-          return 'Blocked by '+name.toLowerCase();
-      }
+      const {name}=item.asset;
+      if(detail.has(name)||fence&&name==='Fence'||jetty&&name==='Jetty')continue;
+      if(path&&!['Cottage','Windmill','Tree','Pine','Apple tree','Cherry tree','Rock'].includes(name))continue;
+      if(!erase&&!jetty&&['Duck','Lily pad'].includes(name))continue;
+      if(erase&&!['Duck','Lily pad','Jetty','Reeds'].includes(name))continue;
+      const margin=path?.23:fence?.14:jetty?.46:erase?1:1.39;
+      if(clearance(item,n)<margin)return 'Blocked by '+name.toLowerCase();
     }
     return '';
   }
@@ -229,10 +246,11 @@ export class Planet {
     this.commit(items,this.blank,{...this.terrain,ponds});
     return true;
   }
-  snapPost(n){
-    let nearest=n,best=.065;
-    for(const item of this.items)if(item.asset.name==='Fence'){
-      for(const p of item.shadows){
+  snapPost(n,tool='Fence'){
+    let nearest=n,best=tool==='Fence'?.065:.044;
+    for(const item of this.items)if(item.asset.name===tool){
+      const anchors=tool==='Jetty'?item.centers.map(c=>({n:c.clone().normalize()})):item.shadows;
+      for(const p of anchors){
         const d=n.distanceTo(p.n);
         if(d<best){best=d;nearest=p.n}
       }
@@ -254,30 +272,29 @@ export class Planet {
     }
     return false;
   }
-  finishFence(line){
-    if(this.fenceOverlap(line)||line.some(n=>this.brushIssue('Fence',n)))return false;
-    const run=fenceRun(this,line);
-    if(!run)return false;
+  structure(name,line,id=this.next++){
+    const run=(name==='Jetty'?boardwalk:fenceRun)(this,line);
+    if(!run)return null;
     const {source,centers,shadows}=run;
-    const asset={name:'Fence',source,origin:centers[0],up:line[0],radius:.23,shadows,
+    const asset={name,line,source,origin:centers[0],up:line[0],radius:name==='Jetty'?.45:.23,shadows,
       first:0,vertex:0,vertices:source.attributes.position.count,count:source.index.count};
-    this.commit([...this.items,{...this.fresh(asset),centers,shadows}]);
+    return {...pose(id,asset),centers,shadows};
+  }
+  finishFence(line,name='Fence'){
+    if(name==='Fence'&&this.fenceOverlap(line)||line.some(n=>this.brushIssue(name,n)))return false;
+    const item=this.structure(name,line);
+    if(!item)return false;
+    this.commit([...this.items,item]);
     return true;
   }
-  pathIssue(n){
-    if(waterDistance(n,this.blank,this.terrain.ponds)<.66)return 'Too close to water';
-    for(const item of this.items){
-      if(['Cottage','Windmill'].includes(item.asset.name)&&item.point.clone().normalize().distanceTo(n)*10<item.asset.radius+.2)return 'Blocked by building';
-    }
-    return '';
-  }
+  pathIssue(n){return this.brushIssue('Draw path',n)}
   finishPath(){
     const path=this.land.readPath();
     this.commit(this.items,this.blank,{...this.terrain,path});
   }
   issue(candidate){
     const {name,radius}=candidate.asset;
-    if(name==='Ripple'||name==='Fence'&&!this.items.some(i=>i.id===candidate.id))return 'Use a drawing tool';
+    if(name==='Ripple'||['Fence','Jetty'].includes(name)&&!this.items.some(i=>i.id===candidate.id))return 'Use a drawing tool';
     const aquatic=['Duck','Lily pad'].includes(name);
     for(const p of candidate.centers){
       const d=waterDistance(p.clone().normalize(),this.blank,this.terrain.ponds);
