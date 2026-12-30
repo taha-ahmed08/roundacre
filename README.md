@@ -28,7 +28,7 @@ Choose **Edit World** on macOS or **Edit world** in the browser. Drag empty terr
 - Under **Terrain**, drag with **Draw path** and **Erase path**. Each stroke is undoable. Drag from the star field to orbit while using a brush.
 - Use **Terrain → Water** to draw rivers or fill a lake with overlapping strokes. **Erase water** restores land. Under **Decorations**, drag with **Fence** and return to the first post to close a loop. Exit the tool to select and delete a run.
 - Drag with **Buildings → Jetty** to draw decks over land and water. Release near another deck to join. Blocked strokes keep the valid portion.
-- Choose **Orbit**, **Free** or an axis lock. Click terrain or a prop and choose **Set as Top** to change the orbit axis.
+- Open **Settings → Rotation** for Standard, Free Rotation or an axis lock. Click terrain or a prop and choose **Set as Top** to change the orbit axis.
 - Use **World → Choose World** to switch between Spring, Summer, Autumn and Winter. Animals return to their placed positions while editing.
 - Click an existing object to reveal rotation, duplication and deletion controls.
 - Use **Q** and **R** to turn the selection or preview in 15° steps. Use **Delete** to remove a selected object.

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {spaceLayer,effects} from './space.js';
 import {defaults,settings,darkness,weather} from './settings.js';
 import {random,V,pi,glow} from './models.js';
 import {storage,serialize,restore} from './saves.js';
@@ -13,8 +14,15 @@ if(WALLPAPER) {
   $('footer').style.display='none';
 }
 const canvas=$('#planet'),main=$('main');
+let animateSpace=null;
+const stars=[];
+function refreshSpace(){
+  animateSpace=spaceLayer($('#space'),p,stars,environmentTime);
+  animateSpace?.(environmentTime,lowPower);
+}
 function night(w,h,ratio) {
   const el=$('#stars'),ctx=el.getContext('2d'),rand=random(817);
+  stars.length=0;
   el.width=w*ratio;el.height=h*ratio;
   el.style.width=w+'px';el.style.height=h+'px';ctx.scale(ratio,ratio);
   for(let i=0;i<w*h/2060*p.density/100;i++){
@@ -24,6 +32,7 @@ function night(w,h,ratio) {
     ctx.globalAlpha=rand(.24,.84);
     ctx.beginPath();ctx.arc(x,y,r,0,2*pi);ctx.fill();
     if(r>1.01){
+      stars.push([x,y]);
       const light=ctx.createRadialGradient(x,y,0,x,y,r*6);
       light.addColorStop(0,warm?'#ffbc5f55':'#8dbcff55');light.addColorStop(1,'#aabbff00');
       ctx.fillStyle=light;ctx.fillRect(x-9,y-9,18,18);
@@ -141,6 +150,7 @@ function updateSettings(id){
     if(WALLPAPER&&p.background==='macOS wallpaper')window.webkit.messageHandlers.desktopImage.postMessage(null);
   }
   if(['density','defaults'].includes(id))resize();
+  else if(id in effects||id==='background'||id==='brightness')refreshSpace();
   autoSpeed=p.auto?({Slow:1,Normal:3,Fast:6})[p.speed]:0;
   autoLast=null;
   if(['weather','defaults'].includes(id))weather(p.weather);
@@ -231,7 +241,7 @@ if(WALLPAPER){
 }
 function resize(){
   const w=innerWidth,h=innerHeight,dpr=Math.min(2.5,Math.max(1.5,devicePixelRatio));
-  night(w,h,dpr);
+  night(w,h,dpr);refreshSpace();
   radius=Math.min(w*(w<h ? .252 : .122),h*.241);
   const side=Math.max(w,h);
   // Only the transparent part of the screen occupied by the scene needs WebGL.
@@ -262,6 +272,7 @@ function frame(now){
     autoLast=now;
   }else autoLast=null;
   if(p.environment&&!still)environmentTime+=Math.min(.15,(now-last)*.001);
+  if(p.environment&&!still)animateSpace?.(environmentTime,lowPower);
   last=now;
   const follow=1-Math.exp(-ms*.019);
   if(!pointers.size){

@@ -131,13 +131,13 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M2 / M2.1 | Approved (v0.3.0) | Spherical editing, direct dragging and world management |
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
-| M5 | Awaiting approval | Wallpaper personalization |
+| M5 / M5.1 | Awaiting approval | Wallpaper personalization |
 | M6 | Deferred | Scope to be confirmed |
 
 ## M4 checkpoints
 
 1. **Drawing** — Build → Buildings → Jetty draws boardwalks on land and water. Start or end near a deck to join. Delete and redraw individual runs. Water, paths, fences and decks sample the arc up to the first obstruction, then resume from the last valid sample. Release keeps that progress as one edit. Escape cancels. Checks use foundation dimensions, trunks and sampled runs. The original dock remains a starter prop.
-2. **Rotation** — Manual Orbit defaults to local yaw and screen tilt through both poles. Click ground or select an object and choose Set as Top for a new axis. Free restores trackball rotation and inertia. X, Y and Z lock screen axes. Drag vertically for X and horizontally for Y or Z. Shift + arrow keys step by 1°. Reset View restores the original axis.
+2. **Rotation** — Standard defaults to local yaw and screen tilt through both poles. Click ground or select an object and choose Set as Top for a new axis. Free Rotation restores trackball rotation and inertia. X, Y and Z lock screen axes. Drag vertically for X and horizontally for Y or Z. Shift + arrow keys step by 1°. Reset View restores the original axis.
 3. **Persistence** — Each season has separate layout and view records. Committed edits save immediately. View changes are debounced and flushed on exit. Browser saves use localStorage per origin (file URL support varies). The app atomically writes JSON under `~/Library/Application Support/Little Orbit`. The native check uses an isolated temporary directory. Saves reference deterministic template IDs and rebuild drawn geometry from control points. Undo history and unconfirmed previews stay in memory.
 4. **Wildlife** — Idle movement updates animal vertex ranges on every rendered frame. Timed route keyframes ease through short turns and stops. Distance traveled drives leg and hop cycles. Windmill and chimney animation functions are unchanged. Short local routes reserve space and test terrain, continuous fence rails, obstacles and other animals. Animals return to their authored locations on entering the editor. Reduced Motion disables roaming. Baked contact shading remains tied to the home point while cast shadows follow the animal.
 5. **Seasons** — World → Choose World loads a separate editable layout and view. World → World Options restores, clears or randomizes only that season. Summer opens first. The original source buffers remain unchanged. Summer keeps the village, terrain, lighting and vegetation, replaces two cows with horses and removes hens to satisfy the four-species limit.
@@ -172,6 +172,7 @@ The macOS menu contains only **Edit World** and **Quit Little Orbit**. Open the 
 | Background | Space uses the approved stars at 100% density and brightness. Solid and Gradient have colour pickers. Image stores a local JPEG copy up to 2560 pixels on its long edge. The native macOS option reads a static primary-display image when available. Dynamic or inaccessible wallpapers may be unavailable or differ from the current desktop. |
 | Lighting | Day preserves the original lights. Night cools and dims the scene while increasing window emission. Automatic eases between them from 5–7 am and 5–7 pm local time. |
 | Environment | Optional rain, snow or falling leaves. Off by default. |
+| Rotation | Standard (default), Free Rotation, Vertical Only, Horizontal Only and Roll Only. The underlying per-world mode IDs are unchanged. |
 | Motion | Animal and environment switches, Pause Animation, Auto-Rotate and speed. Environmental motion includes weather, seasonal particles, windmills and smoke. |
 | Desktop | Expand to preview actual framing, use the position and scale sliders or Shift-drag and scroll. Reset View restores the opening composition. Collapse to resume object editing. |
 | World Data | Export the active season’s layout and terrain to local JSON. Import into the matching season. Validation precedes replacement and Undo reverses the import. Preferences and images stay local and separate. |
@@ -179,3 +180,11 @@ The macOS menu contains only **Edit World** and **Quit Little Orbit**. Open the 
 **src/settings.js** builds the accordion, handles files and creates weather particles only on demand. **src/main.js** coordinates the desktop preview, lighting, motion and idle rendering. **macos/main.swift** supplies native file panels and wallpaper access.
 
 24 automated tests passed, including local lighting transitions and undoable import. The browser preview covered the settings layout, night lighting, window glow and restoring defaults. The signed arm64 build passed the isolated native check for menu contents, saved lighting, gradient and rain after reload, rotation, pause and desktop input flags. Manual verification remains for native file dialogs and individual macOS wallpaper providers.
+
+### M5.1 Space and rotation
+
+Manual rotation moved from the toolbar into Settings → Rotation. Automatic rotation remains under Motion. Settings → Background shows four independent switches only for Space. Shooting stars and asynchronous twinkling default on. Drifting planets and nebula clouds default off. After the first shooting star, the next appears after a 38–94 second break.
+
+**src/space.js** overlays up to 24 glints on existing stars and reuses the environment clock. Pause, disabled environmental motion, Reduced Motion and native suspension stop updates. Low Power Mode reduces the update frequency. Changing backgrounds removes all overlays.
+
+25 automated tests passed. The rebuilt arm64 app passed signature verification and the native smoke check, including rotation settings, effect toggles, gradient isolation, pause and click-through.

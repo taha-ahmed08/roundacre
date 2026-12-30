@@ -257,10 +257,17 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             (()=>{const c=document.querySelector('#planet'), gl=c.getContext('webgl2');
             if(document.querySelector('#rotation').value!=='Z')return null;
             document.querySelector('#settings').click();
-            if(document.querySelectorAll('#prefs details').length!==6 ||
+            if(document.querySelectorAll('#prefs details').length!==7 ||
+               document.querySelector('#rotation').closest('details').querySelector('summary').textContent!=='Rotation' ||
+               document.querySelector('#space').children.length!==0 ||
                document.querySelector('#lighting').value!=='Night' ||
                document.querySelector('#particles').children.length===0 ||
                document.querySelector('#background').value!=='Gradient')return null;
+            document.querySelector('#defaults').click();
+            const has = selector=>!!document.querySelector('#space '+selector);
+            if(!has('.meteor')||!has('.glint')||has('.satellite')||has('.nebula'))return null;
+            for(const id of ['planets','nebula','shooting','twinkle'])document.getElementById(id).click();
+            if(has('.meteor')||has('.glint')||!has('.satellite')||!has('.nebula'))return null;
             document.querySelector('#defaults').click();
             document.querySelector('#build').click();
             const tabs=document.querySelectorAll('#categories button');

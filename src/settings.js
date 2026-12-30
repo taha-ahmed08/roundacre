@@ -1,6 +1,8 @@
+import {effects} from './space.js';
 import {serialize,restore} from './saves.js';
 
 export const defaults={background:'Space',color:'#172742',end:'#563f69',density:100,brightness:100,
+  shooting:true,twinkle:true,planets:false,nebula:false,
   lighting:'Day',weather:'Off',animals:true,environment:true,pause:false,auto:false,speed:'Slow'};
 export function darkness(mode,date=new Date()){
   if(mode!=='Automatic')return mode==='Night'?1:0;
@@ -40,7 +42,7 @@ export function settings(p,store,planet,api){
     fields.end.parentElement.hidden=p.background!=='Gradient';
     upload.hidden=p.background!=='Image';
     fields.speed.disabled=!p.auto;
-    for(const id of ['density','brightness'])fields[id].parentElement.hidden=p.background!=='Space';
+    for(const id of ['density','brightness',...Object.keys(effects)])fields[id].parentElement.hidden=p.background!=='Space';
   }
   function field(id,label,type='checkbox'){
     const row=document.createElement('label');
@@ -86,8 +88,10 @@ export function settings(p,store,planet,api){
     }finally{URL.revokeObjectURL(image.src)}
   });
   field('density','Star density',200);field('brightness','Brightness',200);
+  for(const [id,label] of Object.entries(effects))field(id,label);
   section('Lighting');field('lighting','Light',['Day','Night','Automatic']);
   section('Environment');field('weather','Weather',['Off','Rain','Snow','Falling leaves']);
+  section('Rotation');group.append($('rotation-row'));
   section('Motion');field('animals','Animals');field('environment','Environment');
   field('pause','Pause Animation');field('auto','Auto-Rotate');field('speed','Rotation Speed',['Slow','Normal','Fast']);
   section('Desktop');

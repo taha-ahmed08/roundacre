@@ -483,3 +483,31 @@ test('imports validate before replacement and retain undo history',()=>{
   world.undo();assert.equal(world.items.length,0);
   world.redo();assert.equal(world.items.length,data.items.length);
 });
+
+import {spaceLayer} from '../src/space.js';
+test('Space overlays have independent timing, eco pacing and no non-space residue',()=>{
+  const nodes=[],layer={replaceChildren(){nodes.length=0},append(node){nodes.push(node)}};
+  const original=globalThis.document;
+  try{
+    globalThis.document={createElement:()=>({style:{},classList:{add(){}}})};
+    const animate=spaceLayer(layer,defaults,[[5,9],[11,23]],0);
+    animate(0,false);
+    assert.equal(nodes.length,3);
+    assert.notEqual(nodes[0].style.opacity,nodes[1].style.opacity);
+    const before=nodes[0].style.opacity;
+    animate(.08,true);assert.equal(nodes[0].style.opacity,before);
+    animate(.16,true);assert.notEqual(nodes[0].style.opacity,before);
+    let streaks=0,visible=false;
+    for(let i=1;i<=300;i++){
+      animate(i/10,false);
+      const lit=nodes[2].style.opacity>0;
+      if(lit&&!visible)streaks++;
+      visible=lit;
+    }
+    assert.equal(streaks,1);
+    for(const background of ['Solid','Gradient','Image','macOS wallpaper']){
+      assert.equal(spaceLayer(layer,{...defaults,background,planets:true,nebula:true},[],0),null);
+      assert.equal(nodes.length,0);
+    }
+  }finally{if(original)globalThis.document=original;else delete globalThis.document}
+});
