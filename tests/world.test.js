@@ -435,3 +435,31 @@ test('drawing can resume around a trunk after a blocked sample',()=>{
     assert.ok(list.at(-1).distanceTo(sphere(24,0))<.01);
   }
 });
+
+import {gait} from '../src/life.js';
+test('continuous route interpolation, short turns and distance-driven stride',()=>{
+  for(const heading of [-Math.PI,-.5,.5,Math.PI]){
+    let previous=gait(0,heading,1.6,12);
+    for(let i=1;i<=720;i++){
+      const pose=gait(i/720,heading,1.6,12);
+      assert.ok(Math.abs(pose.yaw-previous.yaw)<.05);
+      assert.ok(pose.travel>=previous.travel);
+      assert.ok(Math.abs(pose.walk-previous.walk)<.04);
+      previous=pose;
+    }
+    assert.ok(Math.abs(previous.yaw)<1e-8);
+    assert.equal(previous.dist,0);
+    assert.equal(previous.travel,3.2);
+  }
+});
+test('automatic rotation preserves the chosen tilted axis regardless of manual mode and cadence',()=>{
+  for(const fps of [12,30,60,120]){
+    const o=new Orbit();
+    o.setTop(sphere(47,-81));o.rotate(.4,.6);o.mode='Z';
+    const view=o.target.clone(),initial=view.clone(),pole=o.top.clone().applyQuaternion(view);
+    for(let i=0;i<fps*10;i++)o.advance(view,1/fps,6);
+    assert.ok(Math.abs(view.angleTo(initial)-Math.PI/3)<1e-6);
+    assert.ok(o.top.clone().applyQuaternion(view).distanceTo(pole)<1e-6);
+    assert.equal(o.mode,'Z');
+  }
+});

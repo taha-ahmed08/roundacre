@@ -45,6 +45,28 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         return .terminateLater
     }
 
+    let rotateItem = NSMenuItem(title: "Auto-Rotate", action: #selector(toggleRotation), keyEquivalent: "")
+    let speeds = NSMenu()
+    var rotationEnabled = false
+    var speedIndex = 0
+    @objc func toggleRotation() {
+        rotationEnabled.toggle()
+        updateRotation()
+    }
+    @objc func selectSpeed(_ item: NSMenuItem) {
+        speedIndex = item.tag
+        updateRotation()
+    }
+    func updateRotation() {
+        rotateItem.state = rotationEnabled ? .on : .off
+        for item in speeds.items { item.state = item.tag == speedIndex ? .on : .off }
+        if !testing {
+            UserDefaults.standard.set(rotationEnabled, forKey: "autoRotate")
+            UserDefaults.standard.set(speedIndex, forKey: "rotationSpeed")
+        }
+        power()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         status.button?.image = NSImage(systemSymbolName: "globe.americas.fill", accessibilityDescription: "Little Orbit")
         status.button?.toolTip = "Little Orbit"
@@ -58,6 +80,19 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         menu.addItem(withTitle: "Drag to rotate · Scroll to zoom", action: nil, keyEquivalent: "").isEnabled = false
         menu.addItem(withTitle: "Shift-drag to move · Esc to finish", action: nil, keyEquivalent: "").isEnabled = false
         menu.addItem(withTitle: "Reset View", action: #selector(reset), keyEquivalent: "")
+        menu.addItem(rotateItem)
+        let rate = menu.addItem(withTitle: "Rotation Speed", action: nil, keyEquivalent: "")
+        rate.submenu = speeds
+        for (index, name) in ["Slow", "Normal", "Fast"].enumerated() {
+            let item = speeds.addItem(withTitle: name, action: #selector(selectSpeed), keyEquivalent: "")
+            item.tag = index
+            item.target = self
+        }
+        if !testing {
+            rotationEnabled = UserDefaults.standard.bool(forKey: "autoRotate")
+            speedIndex = min(2, max(0, UserDefaults.standard.integer(forKey: "rotationSpeed")))
+        }
+        updateRotation()
         menu.addItem(withTitle: "Pause Animation", action: #selector(pause), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Little Orbit", action: #selector(quit), keyEquivalent: "q")
@@ -170,7 +205,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     @objc func power() {
         guard ready else { return }
         let stop = asleep || locked || (!window.editing && (manualPause || !window.occlusionState.contains(.visible)))
-        web.evaluateJavaScript("orbit.power(\(stop),\(ProcessInfo.processInfo.isLowPowerModeEnabled))")
+        let speed = rotationEnabled && !window.editing && !manualPause ? [1, 3, 6][speedIndex] : 0
+        web.evaluateJavaScript("orbit.power(\(stop),\(ProcessInfo.processInfo.isLowPowerModeEnabled),\(speed))")
     }
     @objc func quit() { NSApp.terminate(nil) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -276,18 +312,43 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                   let center = pixels.colorAt(x: pixels.pixelsWide/2, y: pixels.pixelsHigh/2)?.usingColorSpace(.deviceRGB),
                   center.greenComponent > 0.3 else { print("Missing planet pixels"); exit(1) }
             print("Planet center", center)
-            self.manualPause = true
-            self.power()
-            self.web.evaluateJavaScript("orbit.frames") { before, _ in
-                DispatchQueue.main.asyncAfter(deadline: .now()+0.4) {
-                    self.web.evaluateJavaScript("orbit.frames") { after, _ in
-                        guard let count = before as? Int, count > 0, after as? Int == count else { exit(1) }
-                        print("Paused frame count stable at",count)
-                        let view = self.directory.appendingPathComponent("view-Summer.json")
-                        guard FileManager.default.fileExists(atPath: view.path) else { exit(1) }
-                        try? FileManager.default.removeItem(at: self.directory)
-                        exit(0)
+            self.toggleRotation()
+            self.selectSpeed(self.speeds.items[2])
+            self.web.evaluateJavaScript("""
+            let gaps=[], lastTime, revision, skipped=0;
+            orbit.sample=(now,version)=>{
+              if(lastTime)gaps.push(now-lastTime);
+              if(revision===version)skipped++;
+              revision=version;lastTime=now;
+            };
+            orbit.orientation
+            """) { start,_ in
+                DispatchQueue.main.asyncAfter(deadline: .now()+1.2) {
+                    self.web.evaluateJavaScript("""
+                    orbit.sample=null;
+                    [...orbit.orientation,gaps.length,Math.max(0,...gaps),skipped]
+                    """) { end,_ in
+                        print("Orientation, intervals, longest gap (ms), skipped animal updates", end ?? "missing")
+                        guard let a = start as? [Double], let b = end as? [Double],
+                              NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || (abs(b[1]-a[1]) > 0.03 && b[4] >= 8 && b[6] == 0) else { exit(1) }
+                        self.checkPause()
                     }
+                }
+            }
+        }
+    }
+    func checkPause() {
+        self.manualPause = true
+        self.power()
+        self.web.evaluateJavaScript("orbit.frames") { before, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now()+0.4) {
+                self.web.evaluateJavaScript("orbit.frames") { after, _ in
+                    guard let count = before as? Int, count > 0, after as? Int == count else { exit(1) }
+                    print("Paused frame count stable at",count)
+                    let view = self.directory.appendingPathComponent("view-Summer.json")
+                    guard FileManager.default.fileExists(atPath: view.path) else { exit(1) }
+                    try? FileManager.default.removeItem(at: self.directory)
+                    exit(0)
                 }
             }
         }

@@ -30,6 +30,21 @@ export function safeArc(planet,item,end,clearance,reservations=[]){
 
 // Excursions always return to the authored pose. Reserve the complete outbound
 // and return corridor until the animal is home. No pathfinding in the frame loop.
+// Interpolate sparse route keyframes directly at render time. The cosine
+// ramps have zero speed at every stop. Turn back along the shorter arc.
+export function gait(u,heading,length,duration){
+  const clamp=x=>Math.min(1,Math.max(0,x));
+  const ease=x=>.5-.5*Math.cos(pi*clamp(x));
+  const out=clamp((u-.15)/.25),back=clamp((u-.60)/.25);
+  const turn=heading>0?-pi:pi;
+  const speed=length*pi/(.5*duration)*(Math.sin(pi*out)+Math.sin(pi*back));
+  return {
+    dist:ease(out)-ease(back),travel:length*(ease(out)+ease(back)),
+    walk:speed/Math.sqrt(speed*speed+.32),
+    yaw:heading*ease(u/.15)+turn*ease((u-.40)/.20)-(heading+turn)*ease((u-.85)/.15)
+  };
+}
+
 export function life(planet,clearance){
   const actors=[],v=V(),frame=new Matrix4();
   const reservations=new Map();
@@ -56,15 +71,14 @@ export function life(planet,clearance){
       const path=safeArc(planet,item,end,clearance,[...reservations.values()].flat());
       if(!path)continue;
       reservations.set(actor,path);
-      actor.trip={end,heading,start:elapsed,duration:rand(6,10)};
+      actor.trip={end,heading,start:elapsed,length:home.angleTo(end)*10,duration:rand(11,14)};
       break;
     }
   }
   return function animate(time,stop){
     if(!actors.length)return;
     if(stop&&last===null)return;
-    if(!stop&&last!==null&&time-last<.05)return;
-    if(!stop&&last!==null)elapsed+=Math.min(.35,time-last);
+    if(!stop&&last!==null)elapsed+=Math.max(0,Math.min(.12,time-last));
     last=stop?null:time;
     if(planet.batch.geometry===planet.source)planet.batch.geometry=planet.source.clone();
     const position=planet.batch.geometry.attributes.position;
@@ -73,27 +87,26 @@ export function life(planet,clearance){
       const {item,style,rate,phase,home,orient,local,offset}=actor;
       if(!stop&&!actor.trip&&elapsed>=actor.wait)plan(actor);
       const t=elapsed*rate+phase,n=home.clone();
-      let yaw=0,walk=0,dist=0;
+      let yaw=0,walk=0,dist=0,travel=0;
       if(actor.trip){
         const {start,duration,end,heading}=actor.trip;
         const u=(elapsed-start)/duration;
         if(stop||u>=1){
+          actor.wait=elapsed+actor.rand(5,14);
           actor.trip=null;reservations.delete(actor);
         }else{
-          const ease=x=>.5-.5*Math.cos(pi*Math.max(0,Math.min(1,x)));
-          const out=(u-.09)/.35,back=(u-.56)/.35;
-          dist=ease(out)-ease(back);
-          walk=Math.sin(pi*(ease(out)+ease(back)))**2;
-          yaw=heading*ease(u/.09)+pi*ease((u-.44)/.12)-(heading+pi)*ease((u-.91)/.09);
+          ({yaw,walk,dist,travel}=gait(u,heading,actor.trip.length,duration));
           n.lerp(end,dist).normalize();
         }
       }
-      const beat=Math.sin(t*5),breath=stop?0:Math.sin(t*2);
+      const stride=Math.max(.44,item.asset.radius*1.14);
+      const beat=Math.sin(2*pi*travel/stride),breath=stop?0:Math.sin(t*2);
       const flying=['hover','flutter','fly'].includes(style);
-      const lift=stop?0:style==='hop'?.25*Math.abs(beat)*walk:
+      const lift=stop?0:style==='hop'?.25*beat*beat*walk:
         flying?.07*breath+(style==='fly'?.92:.28)*dist:
-        style==='swim'?.028*breath:.045*Math.abs(beat)*walk;
-      const radius=dist?height(n,waterDistance(n,planet.blank,planet.terrain.ponds)):item.point.length();
+        style==='swim'?.028*breath:.045*beat*beat*walk;
+      const base=item.point.length();
+      const radius=dist?base+(height(n,waterDistance(n,planet.blank,planet.terrain.ponds))-base)*Math.min(1,dist*10):base;
       const rotation=new Quaternion().setFromUnitVectors(home,n).multiply(orient)
         .multiply(new Quaternion().setFromAxisAngle(V(0,1),yaw));
       const sway=stop?0:style==='waddle'?.14*beat*walk:style==='swim'?.055*breath:.032*walk*beat;
@@ -106,7 +119,7 @@ export function life(planet,clearance){
         v.y+=.014*y*breath;
         if(y>.35&&z>.3)v.y-=graze*Math.min(.24,(z-.3)*.36);
         if(y<.4&&!flying&&style!=='swim')v.z+=walk*beat*Math.sign(x*z)*(.4-y)*.32;
-        if(flying&&Math.abs(x)>.18&&!stop)v.y+=(Math.abs(x)-.18)*beat*(style==='fly'?dist:.46);
+        if(flying&&Math.abs(x)>.18&&!stop)v.y+=(Math.abs(x)-.18)*Math.sin(t*5)*(style==='fly'?dist:.46);
         v.applyMatrix4(frame).toArray(position.array,offset*3+j);
       }
       position.addUpdateRange(offset*3,local.length);

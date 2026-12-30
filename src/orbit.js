@@ -10,6 +10,11 @@ export class Orbit {
     this.target.premultiply(new Quaternion().setFromUnitVectors(this.top.clone().applyQuaternion(this.target),V(0,1))).normalize();
     this.mode='Orbit';
   }
+  advance(view,seconds,speed){
+    const yaw=new Quaternion().setFromAxisAngle(this.top,seconds*speed*Math.PI/180);
+    this.target.multiply(yaw).normalize();
+    view.multiply(yaw).normalize();
+  }
   rotate(dx,dy){
     const q=this.target,turn=new Quaternion();
     if(this.mode==='Orbit'){

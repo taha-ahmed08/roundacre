@@ -60,6 +60,7 @@ let zoom=1,targetZoom=1,radius=200,last=0,idleTimer,changed=true;
 const target=orbit.target,spin=new T.Quaternion(),identity=new T.Quaternion(),pointers=new Map();
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 let reduced=motion.matches, paused=false, lowPower=false, pending=0, timer=0;
+let autoSpeed=0,autoLast=null,nextFrame=0;
 let cx=.5,cy=.5, movingPlanet=false;
 function wake(){
   clearTimeout(timer);
@@ -127,7 +128,10 @@ if(WALLPAPER){
   motion.onchange=()=>{reduced=motion.matches;changed=true;wake()};
   window.orbit={
     flush,saveError,
-    power(stop,eco){
+    get orientation(){return world.quaternion.toArray()},
+    power(stop,eco,speed=autoSpeed){
+      if(stop||paused||speed!==autoSpeed)autoLast=null;
+      autoSpeed=speed;
       paused=stop;lowPower=eco;
       if(stop){clearTimeout(timer);cancelAnimationFrame(pending);pending=0}
       else {changed=true;wake()}
@@ -169,10 +173,18 @@ function frame(now){
   if(paused)return;
   const ms=Math.min(50,now-last);
   const active=changed||pointers.size||Math.abs(zoom-targetZoom)>.0001||world.quaternion.angleTo(target)>.0001||spin.angleTo(identity)>.0001;
-  // Sleeping between idle frames avoids a display-rate callback for slow sails and smoke.
-  if(!WALLPAPER||active)wake();
-  else if(!reduced)timer=setTimeout(wake,lowPower?225:67);
-  if(!active&&(reduced||(!WALLPAPER&&ms<39)))return;
+  // Pace idle renders against a deadline, avoiding timer + vsync drift.
+  const interval=1000/(lowPower?12:30);
+  if(!active&&reduced)return;
+  const due=active||now+2>=nextFrame;
+  if(due)nextFrame=active||Math.abs(now-nextFrame)>interval?now+interval:nextFrame+interval;
+  if(lowPower&&!active)timer=setTimeout(wake,Math.max(0,nextFrame-now-18));
+  else wake();
+  if(!due)return;
+  if(autoSpeed&&!reduced&&!edit.enabled){
+    if(autoLast!==null)orbit.advance(world.quaternion,Math.min(.15,(now-autoLast)/1000),autoSpeed);
+    autoLast=now;
+  }else autoLast=null;
   last=now;
   const follow=1-Math.exp(-ms*.019);
   if(!pointers.size){
@@ -191,6 +203,7 @@ function frame(now){
   camera.updateProjectionMatrix();
   document.body.classList.toggle('close',radius*zoom>innerHeight*.304);
   planet.tick(reduced?1:now*.001,reduced||edit.enabled);
+  if(WALLPAPER)window.orbit.sample?.(now,planet.batch.geometry.attributes.position.version);
   edit.update(active);
   renderer.render(scene,camera);changed=false;
 }

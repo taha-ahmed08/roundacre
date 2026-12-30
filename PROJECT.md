@@ -34,7 +34,7 @@ Follow the [README](README.md) to build and launch. The globe menu opens **Adjus
 - **macos/build.sh** runs the wallpaper variant of **build.mjs**, compiles Swift for the host architecture, packages the offline HTML and **macos/Info.plist**, then signs the local app ad hoc. Generated files stay under **build/**. The wallpaper build leaves **index.html** alone.
 - **macos/main.swift** hosts one WKWebView in a borderless AppKit window one level above the desktop background and below Finder icons. It ignores mouse events and cannot become key outside editing. The app runs from the menu bar without a Dock icon. It does not change the saved system wallpaper or install global input hooks.
 - **src/main.js** shares the renderer and camera between builds. The wallpaper build hides the header and footer and accepts native pause, resume, reset and finish-edit commands. Position uses fractions of the display size. The WebGL canvas is sized around the planet.
-- Interaction uses display-paced frames. Idle animation waits 67 ms between frame requests, or 225 ms in Low Power Mode. Reduced Motion suppresses idle animation. Manual pause, display sleep, inactive sessions and full occlusion reported by AppKit suspend rendering outside editing. Editing temporarily resumes a manually paused scene.
+- Interaction uses display-paced frames. M4 paces idle animation at 30 fps or 12 fps in Low Power Mode. Reduced Motion suppresses idle animation. Manual pause, display sleep, inactive sessions and full occlusion reported by AppKit suspend rendering outside editing. Editing temporarily resumes a manually paused scene.
 
 ### Verification and limitations
 
@@ -135,9 +135,9 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 ## M4 checkpoints
 
 1. **Drawing** — Build → Buildings → Jetty draws boardwalks on land and water. Start or end near a deck to join. Delete and redraw individual runs. Water, paths, fences and decks sample the arc up to the first obstruction, then resume from the last valid sample. Release keeps that progress as one edit. Escape cancels. Checks use foundation dimensions, trunks and sampled runs. The original dock remains a starter prop.
-2. **Rotation** — Orbit defaults to local yaw and screen tilt through both poles. Click ground or select an object and choose Set as Top for a new axis. Free restores trackball rotation and inertia. X, Y and Z lock screen axes. Drag vertically for X and horizontally for Y or Z. Shift + arrow keys step by 1°. Reset View restores the original axis.
+2. **Rotation** — Manual Orbit defaults to local yaw and screen tilt through both poles. Click ground or select an object and choose Set as Top for a new axis. Free restores trackball rotation and inertia. X, Y and Z lock screen axes. Drag vertically for X and horizontally for Y or Z. Shift + arrow keys step by 1°. Reset View restores the original axis.
 3. **Persistence** — Each season has separate layout and view records. Committed edits save immediately. View changes are debounced and flushed on exit. Browser saves use localStorage per origin (file URL support varies). The app atomically writes JSON under `~/Library/Application Support/Little Orbit`. The native check uses an isolated temporary directory. Saves reference deterministic template IDs and rebuild drawn geometry from control points. Undo history and unconfirmed previews stay in memory.
-4. **Wildlife** — Idle movement updates only animal vertex ranges at up to 20 Hz, paced by wallpaper power settings. Short local routes reserve space and test terrain, continuous fence rails, obstacles and other animals. Animals return to their authored locations on entering the editor. Reduced Motion disables roaming. Baked contact shading remains tied to the home point while cast shadows follow the animal.
+4. **Wildlife** — Idle movement updates animal vertex ranges on every rendered frame. Timed route keyframes ease through short turns and stops. Distance traveled drives leg and hop cycles. Windmill and chimney animation functions are unchanged. Short local routes reserve space and test terrain, continuous fence rails, obstacles and other animals. Animals return to their authored locations on entering the editor. Reduced Motion disables roaming. Baked contact shading remains tied to the home point while cast shadows follow the animal.
 5. **Seasons** — World → Choose World loads a separate editable layout and view. World → World Options restores, clears or randomizes only that season. Summer opens first. The original source buffers remain unchanged. Summer keeps the village, terrain, lighting and vegetation, replaces two cows with horses and removes hens to satisfy the four-species limit.
 
 | Season | Animals | Appearance |
@@ -151,6 +151,12 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 
 ### M4 verification
 
-- 20 Node tests passed, including blocked strokes and resumed drawing, connected docks, rotation at poles, animal habitat and enclosure checks, four-species inventories and generated populations, and terrain and randomized layout round trips.
+- 22 Node tests passed, including blocked strokes and resumed drawing, connected docks, rotation at poles, animal habitat and enclosure checks, four-species inventories and generated populations, and terrain and randomized layout round trips.
 - Browser checks covered seasonal appearance and animal thumbnails in all four worlds, clearing Autumn, drawing a channel with a two-run dock, reloading, restoring the starter and switching back to Summer.
 - The arm64 app passed signature verification and the native check. The check clears an isolated Winter world, saves an axis lock, reloads WebKit from disk, verifies the active season and rotation mode, returns to Summer and checks click-through, pixels and paused frames. This exercises renderer reload within the host. Full OS logout, power consumption and long-running animation have not been measured.
+
+### M4 rotation refinement
+
+The macOS globe menu includes **Auto-Rotate** (off initially) and **Rotation Speed**. Slow, Normal and Fast turn 1°, 3° and 6° per second respectively. The default is Slow. These app-wide preferences persist in UserDefaults. Each world's local top, view and manual mode remain independent. Automatic yaw preserves tilt, position and scale. It stops during both editing modes, pause, sleep, occlusion and Reduced Motion. Resuming starts from the displayed pose without accumulating missed time.
+
+The native check sampled Fast rotation for about 1.2 seconds on Apple Silicon. It observed 37 frame intervals, a maximum gap of 35 ms and no skipped animal buffer updates. Pause held the frame counter steady. Tests also check short turns, stride continuity and axis stability across simulated 12–120 Hz timing. This short sample does not establish sustained performance or battery cost.
