@@ -107,14 +107,14 @@ Build and World share the same gold button treatment. Starter water highlights r
 
 ### Terrain editing
 
-- **Pond** sculpts an irregular depression into the globe and uses the same radial water level, shallows and sand as starter ponds. Click once per pond. Ponds clear nearby grass, flowers, pebbles, rocks and shrubs as part of the same undo action. Existing buildings, trees, animals, fences and other ponds require clearance.
+- **Water** is the only tool for adding water. Paint overlapping strokes to form a pond. The terrain reader still accepts earlier pond centers alongside brush strokes. Erasing or redrawing water preserves the original center records and supports undo and redo.
 - **Draw path** and **Erase path** paint signed distances directly on the terrain vertices. Drag connected strokes, including across face boundaries and poles. The eraser works on original and drawn paths. Pebbles are separate editable objects. Start a drag on the sky to orbit with a brush active. Escape cancels the current stroke or exits the tool.
 - Placement checks include animal habitat, shoreline proximity for jetties, and building clearance from water in both placement orders. Checks use approximate footprints. Paths avoid water and buildings. Terrain detail is limited by the original mesh resolution.
-- **src/world.js** includes the pond centers, path samples and base layout in history. Each finished brush stroke and pond is one undo step. Restoring, clearing and randomizing reset terrain edits. Layouts and edits remain session-only.
+- **src/world.js** includes the pond centers, path samples and base layout in history. Each finished brush stroke is one undo step. Restoring, clearing and randomizing reset terrain edits. Layouts and edits remain session-only.
 
 ### M3 checks
 
-Eleven Node tests passed, including starter mesh comparisons, water and building exclusions, pond edits on all three base layouts, a path through a pole, local erasure, terrain history across object edits and world replacement, polar water strokes and curved fence closure. Browser checks also verified joined waterways, erasure, fence joins, deletion and undo. Browser checks covered the five categories, contextual controls, repeated placement, dragging, regeneration, ponds, connected paths and partial erasure. The arm64 app built and passed local signature verification. The native smoke test exercised all five tabs, checked generated preview images and confirmed hidden editor UI, desktop click-through, rendered pixels and paused frame count. Individual terrain gestures were tested in the browser.
+Twelve Node tests passed, including starter mesh comparisons, water and building exclusions, pond edits on all three base layouts, a path through a pole, local erasure, terrain history across object edits and world replacement, polar water strokes and curved fence closure. Browser checks also verified joined waterways, erasure, fence joins, deletion and undo. Browser checks covered the five categories, contextual controls, repeated placement, dragging, regeneration, ponds, connected paths and partial erasure. The arm64 app built and passed local signature verification. The native smoke test exercised all five tabs, checked generated preview images and confirmed hidden editor UI, desktop click-through, rendered pixels and paused frame count. Individual terrain gestures were tested in the browser.
 
 ## Permanent Git workflow
 
@@ -129,5 +129,5 @@ Eleven Node tests passed, including starter mesh comparisons, water and building
 | M0 | Approved | Browser prototype, visual design, and camera controls |
 | M1 | Approved (v0.2.0) | macOS wallpaper integration and view controls |
 | M2 / M2.1 | Approved (v0.3.0) | Spherical editing, direct dragging and world management |
-| M3 | Awaiting approval | Inventory, compact editing controls, ponds and connected paths |
+| M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | Later milestones | Unscheduled | Persistence and progression |

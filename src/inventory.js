@@ -1,13 +1,13 @@
 import * as T from 'three';
 import {V,basis,paint} from './models.js';
 import {geometryFor} from './world.js';
-import {pondBank,height} from './terrain.js';
+import {height} from './terrain.js';
 
 const groups={
   Buildings:['Cottage','Blue roof','Windmill','Jetty'],
   Nature:['Pine','Cherry tree','Apple tree','Tree','Shrub','Grass','Reeds','Lily pad'],
   Animals:['Cow','Sheep','Hen','Duck'],
-  Terrain:['Pond','Water','Erase water','Draw path','Erase path'],
+  Terrain:['Water','Erase water','Draw path','Erase path'],
   Decorations:['Fence','Flower','Rock','Pebble']
 };
 const paths={
@@ -38,7 +38,7 @@ function patch(planet,name){
   const pos=grid.attributes.position,land=[],color=[],indices=[];
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=-pos.getY(i),n=V(x,10,z).normalize();
-    let bank=name==='Pond'?pondBank(n,V(0,1)):5;
+    let bank=5;
     if(name==='Water'||name==='Erase water'){
       bank=Math.abs(x-.55*Math.sin(1.7*z))-.72;
       if(name==='Erase water')bank=Math.max(bank,.46-Math.abs(z));

@@ -269,3 +269,20 @@ test('curved fences close, snap, validate, delete and undo as runs',()=>{
   world.commit(world.starter,false);
   assert.ok(!world.save(world.duplicate(get('Ripple'))));
 });
+
+test('legacy pond centers survive erasing, redrawing and history',()=>{
+  const n=V(0,0,1);
+  world.apply([],true,{ponds:[n],path:null});
+  face(n);
+  const original=checksum(world.land.geometry);
+  const wet=()=>world.terrainHit(ray).point.length()<9.76;
+  assert.ok(wet());
+  assert.ok(world.finishWater([n],true));
+  assert.ok(!wet());
+  assert.ok(world.finishWater([n],false));
+  assert.ok(wet());
+  assert.equal(world.terrain.ponds[0],n);
+  world.undo();assert.ok(!wet());
+  world.undo();assert.equal(checksum(world.land.geometry),original);
+  world.redo();world.redo();assert.ok(wet());
+});

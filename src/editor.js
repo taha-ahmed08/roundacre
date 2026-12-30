@@ -53,7 +53,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     $('redo').disabled=!planet.future.length;
     $('cancel').hidden=!!held;
     const hint=$('hint');
-    const text=message||problem||(tool?(tool==='Pond'?'Pond · Click to place':tool+' · Drag to draw'):
+    const text=message||problem||(tool?tool+' · Drag to draw':
       draft?draft.asset.name+(held?' · Release to place':' · Click to place'):'');
     hint.hidden=!text;
     hint.dataset.tone=problem?'bad':hovering?'good':'';
@@ -66,15 +66,14 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     hovering=!!hit;problem='';
     if(!hit){controls();return null}
     const n=hit.point.clone().normalize();
-    const pond=tool==='Pond',erase=tool==='Erase path';
+    const erase=tool==='Erase path';
     if(drawing())problem=planet.brushIssue(tool,n);
-    else if(pond)problem=planet.pondIssue(n);
     else if(!erase)problem=planet.pathIssue(n);
     brush.position.copy(hit.point);
     brush.quaternion.setFromUnitVectors(V(0,0,1),hit.normal);
-    brush.scale.setScalar(pond?1.34:tool==='Fence'?.24:tool==='Water'?.72:tool==='Erase water'?.94:erase?.68:.41);
+    brush.scale.setScalar(tool==='Fence'?.24:tool==='Water'?.72:tool==='Erase water'?.94:erase?.68:.41);
     edge.material.color.setHex(problem?red:aqua);
-    fill.material.color.setHex(problem?red:pond||tool==='Water'?0x30dafa:erase?0x9dcc53:0xffba62);
+    fill.material.color.setHex(problem?red:tool==='Water'?0x30dafa:erase?0x9dcc53:0xffba62);
     controls();
     return problem?null:n;
   }
@@ -218,10 +217,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     if(!enabled)return;
     if(panels.open){panels.close();return}
     if(tool){
-      if(tool==='Pond'){
-        const n=sample(x,y);
-        if(n&&planet.addPond(n))select(null);
-      }else{stroke={};paintAt(x,y);endStroke(true)}
+      stroke={};paintAt(x,y);endStroke(true);
       redraw();return;
     }
     if(!draft){
@@ -249,7 +245,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
   }
   // Only start a transaction once the press has crossed the drag threshold.
   function grab(x,y){
-    if(!enabled||draft||tool==='Pond')return false;
+    if(!enabled||draft)return false;
     panels.close();
     if(tool){
       setRay(x,y);
