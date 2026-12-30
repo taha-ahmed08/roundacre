@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import WebKit
 
 final class OrbitWindow: NSWindow {
@@ -166,7 +167,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         window.contentView = web
         web.navigationDelegate = self
         web.uiDelegate = self
-        for name in ["exportWorld","desktopImage"] { web.configuration.userContentController.add(self, name: name) }
+        for name in ["exportWorld","desktopImage","login"] { web.configuration.userContentController.add(self, name: name) }
         web.configuration.userContentController.add(self, name: "finish")
         web.configuration.userContentController.add(self, name: "save")
         installSaves()
@@ -215,10 +216,31 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
     }
 
+    // Use the system registration as the source of truth, including changes
+    // made outside the app in System Settings.
+    func login(_ enabled: Bool?) {
+        let service = SMAppService.mainApp
+        var failed = false
+        if let enabled, !testing {
+            do {
+                if enabled { try service.register() }
+                else if service.status != .notRegistered { try service.unregister() }
+            } catch { failed = true }
+        }
+        let approval = service.status == .requiresApproval
+        let active = service.status == .enabled || approval
+        let hint = failed ? "Could not update Login Items" : (approval ? "Approve in System Settings → Login Items" : "")
+        web.evaluateJavaScript("orbit.login(\(active),'\(hint)')")
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }
         if message.name == "desktopImage" { desktopImage(message.webView ?? web); return }
         guard message.webView === web else { return }
+        if message.name == "login", worldMode {
+            login(message.body as? Bool)
+            return
+        }
         if message.name == "exportWorld", worldMode, let data = message.body as? String { exportWorld(data); return }
         if message.name == "finish" { if worldMode { wallpaper() }; return }
         guard let body = message.body as? [String:String], let key = body["key"],

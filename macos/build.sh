@@ -5,6 +5,12 @@ app="build/Little Orbit.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 node build.mjs --wallpaper
 cp build/wallpaper.html "$app/Contents/Resources/"
+cp macos/Orbit.icns "$app/Contents/Resources/"
 cp macos/Info.plist "$app/Contents/"
-xcrun swiftc -O -target "$(uname -m)-apple-macos13.0" -module-cache-path "$PWD/build/SwiftCache" macos/main.swift -o "$app/Contents/MacOS/LittleOrbit"
-codesign --force --sign - "$app"
+xcrun swiftc -O -target "arm64-apple-macos13.0" -module-cache-path "$PWD/build/SwiftCache" macos/main.swift -o "$app/Contents/MacOS/LittleOrbit"
+if [[ -n "${SIGN_IDENTITY:-}" ]]; then
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$app"
+else
+  codesign --force --options runtime --sign - "$app"
+fi
+codesign --verify --strict --deep "$app"

@@ -4,6 +4,10 @@ Little Orbit is a miniature 3D farm planet available as a macOS live wallpaper a
 
 ## macOS wallpaper
 
+For the Apple Silicon 1.0 preview, follow the [installation guide](INSTALL.md). See [release notes](RELEASE_NOTES.md).
+
+### Building from source
+
 Open **build/Little Orbit.app** if already built. From a fresh checkout, use macOS 13 or later with Xcode Command Line Tools, Node.js and npm. Run from the repository root.
 
 ```sh

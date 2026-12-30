@@ -98,6 +98,17 @@ export function settings(p,store,planet,api){
   const displays=WALLPAPER&&!window.replica?displayControls(group,store,api):null;
   group.insertAdjacentHTML('beforeend','<small>Shift-drag to move · Drag to rotate · Scroll to scale</small>');
   field('cx','Horizontal',100);field('cy','Vertical',100);field('scale','Scale',320);
+  if(WALLPAPER&&!window.replica){
+    const row=document.createElement('label');
+    row.innerHTML='Launch at Login<input type="checkbox" id="login" disabled>';
+    group.append(row);
+    const login=$('login');
+    login.onchange=()=>{
+      login.disabled=true;
+      window.webkit.messageHandlers.login.postMessage(login.checked);
+    };
+    panel.addEventListener('show',()=>window.webkit.messageHandlers.login.postMessage(null));
+  }
   button('Reset View',()=>{api.reset();sync()});
   section('World Data');
   group.insertAdjacentHTML('beforeend','<small>Import replaces the active season. Undo restores your previous layout.</small>');

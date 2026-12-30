@@ -31,7 +31,7 @@ Follow the [README](README.md) to build and launch. Choose **Edit World → Sett
 
 ### Implementation
 
-- **macos/build.sh** runs the wallpaper variant of **build.mjs**, compiles Swift for the host architecture, packages the offline HTML and **macos/Info.plist**, then signs the local app ad hoc. Generated files stay under **build/**. The wallpaper build leaves **index.html** alone.
+- **macos/build.sh** runs the wallpaper variant of **build.mjs**, compiles Swift for Apple Silicon on macOS 13+, packages the offline HTML and **macos/Info.plist**, then signs with the configured identity or ad hoc for local use. Generated files stay under **build/**. The wallpaper build leaves **index.html** alone.
 - **macos/main.swift** hosts one WKWebView in a borderless AppKit window one level above the desktop background and below Finder icons. It ignores mouse events and cannot become key outside editing. The app runs from the menu bar without a Dock icon. It does not change the saved system wallpaper or install global input hooks.
 - **src/main.js** shares the renderer and camera between builds. The wallpaper build hides the header and footer and accepts native pause, resume, reset and finish-edit commands. Position uses fractions of the display size. The WebGL canvas is sized around the planet.
 - Interaction uses display-paced frames. M4 paces idle animation at 30 fps or 12 fps in Low Power Mode. Reduced Motion suppresses idle animation. Manual pause, display sleep, inactive sessions and full occlusion reported by AppKit suspend rendering outside editing. Editing temporarily resumes a manually paused scene.
@@ -133,7 +133,8 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
 | M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
 | M6 | Deferred until after v1.0 | Asset expansion |
-| M7 / M7.1 | Awaiting approval | Performance, stability, multiple displays, local weather and world generation |
+| M7 / M7.1 | Approved (v0.7.0) | Performance, stability, multiple displays, local weather and world generation |
+| M8 | Awaiting final approval | Apple Silicon packaging and login startup for v1.0 |
 
 ## M4 checkpoints
 
@@ -226,3 +227,11 @@ The populated Summer rebuild benchmark averaged **41.1 → 10.4 ms** including *
 **Manual results** — The user confirmed physical sleep/wake, Mission Control and switching Spaces on M7. Physical cable hot-plug, changing the system primary and repeating those gestures with multiple wallpaper windows remain manual checks.
 
 **Automated results** — 29 tests passed including eight seeds per season, connected approaches, undo, weather direction and vegetation dependence. The rebuilt signed app passed the native check on two connected screens. It exercised primary, all and specific display modes, secondary WebGL rendering, click-through flags, 100% and 75% independent scales, a shared switch to Spring, window resizing and simulated sleep/session recovery.
+
+## M8 release candidate
+
+The offline app bundles the renderer and Orbit.icns. Regenerate the icon from Orbit.svg with `bash macos/icon.sh` using librsvg and iconutil. Desktop → Launch at Login uses SMAppService.mainApp and reads the system registration status. The globe menu retains Edit World and Quit Little Orbit. Keep the bundle identifier and Application Support directory stable across updates.
+
+After `npm ci`, run `bash macos/package.sh` on macOS. The ignored dist directory contains a drag-to-Applications DMG, ZIP, SHA256SUMS, installation guide and release notes. Only publish after approval. For distribution set SIGN_IDENTITY to a Developer ID Application identity and NOTARY_PROFILE to a notarytool Keychain profile before packaging. Verify stapled artifacts and test a downloaded copy on a clean Mac before uploading.
+
+All 29 automated tests passed. The local arm64 preview passed signature and archive checks, DMG mounting, installation into Applications, Spotlight indexing, launch, quit and restart. The installed app passed the native wallpaper and editor check including click-through, multi-display sync and save recovery. Existing data survived installation and restart with only an orientation change. No valid signing identity was available, so this preview is ad hoc and unnotarized. Login registration and an actual login cycle remain unverified. The existing login preference was left unchanged.

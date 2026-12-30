@@ -233,6 +233,11 @@ window.addEventListener('pagehide',flush);
 if(WALLPAPER){
   window.orbit={
     flush,saveError,
+    login(active,hint){
+      const input=$('#login');
+      input.checked=active;input.disabled=false;
+      if(hint)$('#notice').textContent=hint;
+    },
     screens(list,id){
       window.orbitScreens=list;window.orbitScreen=id;
       prefs.displays?.refresh(list);
