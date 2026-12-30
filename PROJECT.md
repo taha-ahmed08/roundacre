@@ -278,3 +278,11 @@ After WebGL is ready, a fresh installation opens Edit World once. A per-user lau
 The inspected Finder desktop window covered the entire 1512 × 982 point screen at the desktop icon level above RoundAcre. A hover button below Finder cannot reliably receive its click. Putting a clickable window above Finder could take input from icons, selections or desktop gestures. The wallpaper therefore remains fully click-through with no hover overlay, global input monitoring or new permission requests.
 
 All 32 Node tests passed. The isolated native check exercised first launch, subsequent startup, upgrade detection, repeated reopen delegate calls, editor exit, desktop click-through and existing rendering and persistence checks. The ad-hoc signed build, DMG and archive checks passed. A live Spotlight invocation on the installed candidate remains a manual check.
+
+### First-exit guidance
+
+On the first transition from editor to wallpaper, the primary WebView shows an eight-second reminder about the globe menu and Spotlight. Returning to the editor dismisses it immediately. A per-user preference records display separately from world data. The existing wallpaper window ignores mouse events throughout. No panel, global input monitor or extra permission is needed.
+
+The README, installation guide and prepared GitHub release notes show the highlighted globe. The image is a close-up rendered from the native AppKit status button with the same globe symbol, avoiding screen capture of unrelated menu items.
+
+All 32 Node tests passed. The isolated native test verified the first hint and its absence on a subsequent exit, plus first launch, reopen handling, click-through and save recovery. The initial run ended before reporting lifecycle completion. A full rerun exited successfully including sleep recovery and navigation checks. DMG and ZIP checksums passed.

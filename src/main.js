@@ -271,6 +271,8 @@ rotation.onchange=()=>{
 };
 window.addEventListener('pagehide',flush);
 if(WALLPAPER){
+  const hint=$('#reopen-hint');
+  let hintTimer;
   window.orbit={
     flush,saveError,
     login(active,hint){
@@ -312,13 +314,14 @@ if(WALLPAPER){
     reset,
     get frames(){return renderer.info.render.frame},
     editWorld(){
+      clearTimeout(hintTimer);hint.hidden=true;
       desktopView={cx,cy,scale:targetZoom};
       prefs.displays?.refresh(window.orbitScreens);
       position(.5,.5);targetZoom=zoom=1;
       edit.setEnabled(true);
     },
     escape(){edit.cancel()},
-    finish(){
+    finish(showHint=false){
       edit.setEnabled(false);press=null;carrying=false;pointers.clear();movingPlanet=false;spin.identity();
       if(desktopView){
         position(desktopView.cx,desktopView.cy);
@@ -329,6 +332,11 @@ if(WALLPAPER){
       // Clear editor overlays before the native host can reapply manual pause.
       cancelAnimationFrame(pending);
       frame(performance.now());
+      if(showHint){
+        hint.hidden=false;
+        hintTimer=setTimeout(()=>{hint.hidden=true},8000);
+      }
+      return showHint;
     }
   };
 }

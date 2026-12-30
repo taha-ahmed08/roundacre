@@ -2,10 +2,21 @@
 
 Requires an Apple Silicon Mac running macOS 13 or newer. No server, account, network connection or developer tools are needed.
 
+## How to Edit Your World
+
+The editor opens automatically the first time. While RoundAcre is running, you can return in either of two ways.
+
+![RoundAcre globe in the macOS menu bar, highlighted in orange](docs/globe.png)
+
+- **Menu bar** — Click the globe at the top right of your screen, then choose **Edit World**.
+- **Spotlight** — Press **⌘ Space**, type **RoundAcre**, then press **Return**.
+
+## Installation
+
 1. Quit any running copy from the globe menu. If upgrading from the earlier name, move only the old app bundle from Applications to Trash. Keep the data folder below.
 2. Open the DMG and drag **RoundAcre** onto **Applications**. For the ZIP, extract it and move the app to Applications. Replace the old app when updating.
 3. Eject the disk image. Launch **RoundAcre** from Finder → Applications or Spotlight. The globe appears in the menu bar. There is no Dock icon.
-4. The editor opens on first launch. To return while RoundAcre is running, open it again in Spotlight or choose **Edit World** from the globe menu. Open the gear for settings. Under **Desktop**, select displays, adjust framing or enable **Launch at Login**. Approve in System Settings → General → Login Items if prompted.
+4. Open the gear for settings. Under **Desktop**, select displays, adjust framing or enable **Launch at Login**. Approve in System Settings → General → Login Items if prompted.
 5. Click Done to restore normal desktop interaction. Choose **Quit RoundAcre** to reveal the underlying wallpaper.
 
 RoundAcre v1.0.1 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.

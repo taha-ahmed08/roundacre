@@ -35,6 +35,8 @@ if [[ -n "${NOTARY_PROFILE:-}" ]]; then
 fi
 hdiutil verify "$dmg"
 ditto -c -k --keepParent "$app" "$out/$base.zip"
+mkdir -p "$out/docs"
+cp docs/globe.png "$out/docs/"
 cp RELEASE_NOTES.md INSTALL.md "$out/"
 cd "$out"
 shasum -a 256 "$base.dmg" "$base.zip" > SHA256SUMS

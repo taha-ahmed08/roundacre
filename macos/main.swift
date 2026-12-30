@@ -209,7 +209,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         layoutScreens()
     }
 
+    private let hintKey = "didShowReopenHint"
+    private lazy var hintDefaults = testing ? UserDefaults(suiteName:"RoundAcre.hint."+UUID().uuidString)! : UserDefaults.standard
+
     func wallpaper() {
+        let showHint = ready && worldMode && !profiling && !hintDefaults.bool(forKey:hintKey)
         window.editing = false
         window.ignoresMouseEvents = true
         window.level = desktop
@@ -217,7 +221,11 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         worldMode = false
         editWorld.isEnabled = ready
         if ready {
-            web.evaluateJavaScript("orbit.finish()")
+            web.evaluateJavaScript("orbit.finish(\(showHint))") { result, _ in
+                if showHint && result as? Bool == true {
+                    self.hintDefaults.set(true,forKey:self.hintKey)
+                }
+            }
             power()
             if NSApp.isActive { NSApp.deactivate() }
         }
@@ -517,6 +525,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         } else {
             precondition(window.editing)
             wallpaper()
+            web.evaluateJavaScript("!document.querySelector('#reopen-hint').hidden") { result,_ in
+                precondition(result as? Bool == true)
+            }
             checkedLaunch = false
             handleLaunch(defaults)
             precondition(!window.editing && window.ignoresMouseEvents)
@@ -571,7 +582,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                 DispatchQueue.main.asyncAfter(deadline: .now()+0.4) {
                     guard !self.window.editing, self.window.ignoresMouseEvents,
                           self.window.level == self.desktop else { print("Editor exit failed"); exit(1) }
-                    self.web.evaluateJavaScript("document.querySelector('#workbench').hidden") { hidden, _ in
+                    precondition(self.hintDefaults.bool(forKey:self.hintKey))
+                    self.hintDefaults.removeObject(forKey:self.hintKey)
+                    self.web.evaluateJavaScript("document.querySelector('#workbench').hidden && document.querySelector('#reopen-hint').hidden") { hidden, _ in
                         guard hidden as? Bool == true else { exit(1) }
                         print("Editor closed, desktop click-through restored")
                         self.checkPixelsAndPause()

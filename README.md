@@ -2,6 +2,15 @@
 
 RoundAcre is a miniature 3D farm planet available as a macOS live wallpaper and an offline browser prototype.
 
+## How to Edit Your World
+
+The editor opens automatically the first time. While RoundAcre is running, you can return in either of two ways.
+
+![RoundAcre globe in the macOS menu bar, highlighted in orange](docs/globe.png)
+
+- **Menu bar** — Click the globe at the top right of your screen, then choose **Edit World**.
+- **Spotlight** — Press **⌘ Space**, type **RoundAcre**, then press **Return**.
+
 ## macOS wallpaper
 
 For the Apple Silicon 1.0 preview, follow the [installation guide](INSTALL.md). See [release notes](RELEASE_NOTES.md).
