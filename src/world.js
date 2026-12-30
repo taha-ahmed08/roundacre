@@ -3,6 +3,7 @@ import {Model,V,paint,basis} from './models.js';
 import {height,ground,patches,waterDistance,pondBank} from './terrain.js';
 import {village} from './village.js';
 import {fenceRun,boardwalk} from './fence.js';
+import {life} from './life.js';
 import {farm} from './animals.js';
 import {garden} from './garden.js';
 
@@ -31,6 +32,16 @@ const detail=new Set(['Grass','Pebble','Ripple','Flower']);
 // Signed clearance from ground contact, independent of eaves and foliage.
 export function clearance(item,n){
   const {name,radius,up,yaw}=item.asset;
+  if(name==='Fence'){
+    // Continuous rails also stop small animals between posts.
+    let distance=Infinity;
+    for(let i=1;i<item.centers.length;i++){
+      const a=item.centers[i-1].clone().normalize(),ab=item.centers[i].clone().normalize().sub(a);
+      const t=T.MathUtils.clamp(n.clone().sub(a).dot(ab)/(ab.lengthSq()||1),0,1);
+      distance=Math.min(distance,a.addScaledVector(ab,t).distanceToSquared(n));
+    }
+    return Math.sqrt(distance)*10-.13;
+  }
   if(name==='Cottage'||name==='Jetty'&&!item.asset.line){
     const local=n.clone().multiplyScalar(10).applyMatrix4(item.matrix.clone().invert())
       .applyMatrix4(basis(up,name==='Jetty'?1.02:yaw,1,item.asset.origin.length()).invert());
@@ -40,9 +51,9 @@ export function clearance(item,n){
       Math.max(0,Math.abs(local.z)-(name==='Jetty'?1:1.68*s)));
   }
   const r=['Tree','Apple tree','Cherry tree','Pine'].includes(name)?radius*.26:
-    name==='Windmill'?radius*.95:name==='Fence'?.13:radius;
+    name==='Windmill'?radius*.95:radius;
   let d=Infinity;
-  for(const c of item.centers)d=Math.min(d,c.clone().normalize().distanceToSquared(n));
+  for(const c of item.centers)d=Math.min(d,Math.max(0,2-2*c.dot(n)/c.length()));
   return Math.sqrt(d)*10-r;
 }
 export function pose(id,asset,point=asset.origin,orientation=new T.Quaternion()){
@@ -166,9 +177,11 @@ export class Planet {
         this.animated.add(node);
       }
     }
+    this.animateAnimals=life(this,clearance);
     this.land.reShade(items.flatMap(item=>item.shadows));
   }
-  tick(t){
+  tick(t,stop=false){
+    this.animateAnimals(t,stop);
     for(const node of this.animated.children)node.userData.owner.asset.tick(node,t);
   }
   // Only the grabbed vertex range changes during a drag. Keep both the

@@ -350,3 +350,23 @@ test('save round trip retains edits, legacy ponds, paths and drawn runs',()=>{
   assert.equal(checksum(world.land.geometry),land);
   assert.ok(world.terrain.ponds[0].isVector3);
 });
+
+import {safeArc} from '../src/life.js';
+import {clearance} from '../src/world.js';
+test('animal motion pauses at the authored pose, avoids fences and stays in habitat',()=>{
+  const n=sphere(0,0),item=moveTo(get('Hen'),{point:n.clone().multiplyScalar(10),normal:n});
+  world.apply([item],true);
+  const still=checksum(world.batch.geometry);
+  world.tick(1);world.tick(2);
+  assert.notEqual(checksum(world.batch.geometry),still);
+  world.tick(3,true);
+  const paused=checksum(world.batch.geometry);world.tick(4,true);
+  assert.equal(checksum(world.batch.geometry),paused);
+  assert.ok(safeArc(world,item,sphere(10,0),clearance));
+  world.finishFence([sphere(5,-3),sphere(5,3)],'Fence');
+  assert.equal(safeArc(world,item,sphere(10,0),clearance),null);
+  const duck=moveTo(get('Duck'),{point:n.clone().multiplyScalar(9.75),normal:n});
+  world.apply([duck],true,{ponds:[n],path:null});
+  assert.ok(safeArc(world,duck,sphere(3,0),clearance));
+  assert.equal(safeArc(world,duck,sphere(12,0),clearance),null);
+});

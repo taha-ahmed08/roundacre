@@ -180,7 +180,7 @@ function frame(now){
   camera.fov=360/pi*Math.atan(canvas.clientHeight*scale/(2*camera.position.z));
   camera.updateProjectionMatrix();
   document.body.classList.toggle('close',radius*zoom>innerHeight*.304);
-  planet.tick(reduced?1:now*.001);
+  planet.tick(reduced?1:now*.001,reduced||edit.enabled);
   edit.update(active);
   renderer.render(scene,camera);changed=false;
 }

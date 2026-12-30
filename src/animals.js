@@ -5,7 +5,7 @@ export function farm(m,claim){
   const fleece=0xfffae8, ink=0x352334, wool=0xf9e5c4, face=0x54404a, pink=0xff9892;
   function animal(lon,lat,yaw,size,draw,r=.86){
     const n=sphere(lon,lat);
-    m.start(draw===cow?'Cow':draw===sheep?'Sheep':'Hen',n,r*size*.84);
+    m.start(draw===cow?'Cow':draw===sheep?'Sheep':'Hen',n,r*size*.84,yaw);
     claim(n,r*size);shade(n,1.32*r*size,.7);
     m.group(surface(n,yaw,size),draw);
   }
@@ -81,7 +81,7 @@ export function farm(m,claim){
   for(const a of [[-5,-1,.98,.99],[-16,4,1.49,.84],[18,-32,-1.86,1.03],[27,-41,-2.49,.75],[-59,26,1.34,.88],[140,4,-1,.95],[153,-3,-.2,.73],[-111,-5,.34,.92],[50,65,1.02,.88],[-76,-44,.16,.96],[61,-2,-1.16,.91]])animal(...a,sheep);
   for(const a of [[-26,24,.7,.88],[-28,18,1.65,.73],[28,-13,-1.47,.89],[33,-19,-1.13,.78],[178,12,2,.86],[113,-30,1,.93]])animal(...a,()=>bird(false),.48);
   for(const a of [[-23,-17,1.97,1.01],[-29,-21,2.03,.69],[115,8,1,1.13],[111,4,1.13,.76],[-152,-40,-1.32,.98]]){
-    m.start('Duck',sphere(a[0],a[1]),.44*a[3]);
+    m.start('Duck',sphere(a[0],a[1]),.44*a[3],a[2]);
     m.group(surface(sphere(a[0],a[1]),a[2],a[3]),()=>bird(true));
   }
 }
