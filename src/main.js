@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {random,V,pi} from './models.js';
+import {Orbit} from './orbit.js';
 import {Planet} from './world.js';
 import {editor} from './editor.js';
 
@@ -51,12 +52,19 @@ const fill=new T.DirectionalLight(0xc7e6ff,1.31);
 fill.position.set(7,-6,3);
 scene.add(sunlight,rim,fill,new T.HemisphereLight(0xfff4fb,0xb6caff,1.58));
 const planet=new Planet(world);
+const orbit=new Orbit(),rotation=$('#rotation');
 const edit=editor(planet,world,camera,canvas,()=>{changed=true;wake()},()=>{
   if(WALLPAPER)window.webkit.messageHandlers.finish.postMessage(null);
-});
+},n=>{spin.identity();orbit.setTop(n);rotation.value=orbit.mode;busy()});
+rotation.onchange=()=>{
+  spin.identity();
+  if(rotation.value==='Orbit')orbit.top.set(0,1,0).applyQuaternion(target.clone().invert());
+  orbit.mode=rotation.value;
+  rotation.blur();busy();
+};
 let press=null,carrying=false;
 let zoom=1,targetZoom=1,radius=200,last=0,idleTimer,changed=true;
-const target=new T.Quaternion(),spin=new T.Quaternion(),identity=new T.Quaternion(),pointers=new Map();
+const target=orbit.target,spin=new T.Quaternion(),identity=new T.Quaternion(),pointers=new Map();
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 let reduced=motion.matches, paused=false, lowPower=false, pending=0, timer=0;
 let cx=.5,cy=.5, movingPlanet=false;
@@ -144,14 +152,14 @@ function busy(){
   idleTimer=setTimeout(()=>document.body.classList.remove('busy'),1550);
 }
 function rotate(dx,dy){
-  const axis=V(dy,dx,0),a=axis.length();
-  if(a>0)target.premultiply(new T.Quaternion().setFromAxisAngle(axis.normalize(),a)).normalize();
+  orbit.rotate(dx,dy);
   busy();
 }
 function zoomBy(f){
   targetZoom=T.MathUtils.clamp(targetZoom*f,.55,3.2);busy();
 }
 function reset(){
+  orbit.top.set(0,1,0);rotation.value=orbit.mode="Orbit";
   spin.identity();target.identity();targetZoom=1;changed=true;
   if(WALLPAPER){
     position(.5,.5);
@@ -193,7 +201,7 @@ main.onpointermove=e=>{
   else if(pointers.size===1){
     rotate(x,y);
     const speed=Math.min(.041,Math.hypot(x,y)*13/Math.max(e.timeStamp-previousTime,8));
-    spin.slerp(new T.Quaternion().setFromAxisAngle(V(y,x).normalize(),speed),.42);
+    if(orbit.mode==="Free")spin.slerp(new T.Quaternion().setFromAxisAngle(V(y,x).normalize(),speed),.42);
   }
   previousTime=e.timeStamp;
 };
@@ -227,11 +235,12 @@ document.onfullscreenchange=()=>{
 };
 $('#screen').onclick=fullscreen;
 window.onkeydown=e=>{
-  if(edit.key(e))return;
+  if(edit.key(e)||carrying)return;
   if((WALLPAPER||edit.enabled)&&e.key==="f")return;
   if(!WALLPAPER&&e.key==='e'&&!e.metaKey&&!e.ctrlKey&&!document.body.classList.contains('immersive'))edit.setEnabled(true);
   if(e.metaKey||e.altKey||e.ctrlKey)return;
-  const action={ArrowLeft:()=>rotate(-.17,0),ArrowRight:()=>rotate(.17,0),ArrowUp:()=>rotate(0,-.17),ArrowDown:()=>rotate(0,.17),
+  const step=e.shiftKey?pi/180:.17;
+  const action={ArrowLeft:()=>rotate(-step,0),ArrowRight:()=>rotate(step,0),ArrowUp:()=>rotate(0,-step),ArrowDown:()=>rotate(0,step),
     '+':()=>zoomBy(1.13),'=':()=>zoomBy(1.13),'-':()=>zoomBy(.885),Home:reset,'0':reset,f:fullscreen,
     Escape:()=>document.body.classList.remove('immersive')}[e.key];
   if(action){action();e.preventDefault()}

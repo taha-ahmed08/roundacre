@@ -46,6 +46,8 @@ footer i{width:3px;height:3px;background:#8492ae;border-radius:50%;margin:0 8px}
 #workbench #build:hover,#workbench #world:hover{background:#ffe4af}
 #workbench #remove{color:#ffafa6}
 #workbench #done{color:#9ee3c5}
+#rotation{font:inherit;color:inherit;background:#ffffff0a;border:0;border-radius:10px;padding:7px 4px;color-scheme:dark;cursor:pointer}
+@media(max-width:450px){#tools button svg{width:14px}#tools #build svg,#tools #world svg,#tools .line{display:none}}
 #tools .line{height:19px;width:1px;background:#ffffff29;margin:0 2px}
 #workbench #drawer{display:block;width:min(317px,94vw);padding:9px}
 #categories{display:flex;gap:3px;margin-bottom:8px}
@@ -108,12 +110,16 @@ body.holding main{cursor:grabbing}
   </div>
   <div id="hint" hidden><span id="feedback" role="status"></span><button id="cancel"></button></div>
   <div id="context" hidden>
+    <button id="top" title="Orient this point upward">Set as Top</button>
     <button id="left"></button><button id="right"></button>
     <button id="copy"></button><button id="remove"></button>
   </div>
   <div id="tools">
     <button id="build" aria-expanded="false">Build</button>
     <button id="undo"></button><button id="redo"></button>
+    <select id="rotation" aria-label="Rotation mode" title="Orbit, free rotation or screen axis lock">
+      <option>Orbit</option><option>Free</option><option value="X">X · Tilt</option><option value="Y">Y · Pan</option><option value="Z">Z · Roll</option>
+    </select>
     <span class="line"></span>
     <button id="world" aria-expanded="false">World</button>
     <button id="done"></button>

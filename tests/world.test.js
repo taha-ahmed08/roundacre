@@ -318,3 +318,18 @@ test('boardwalk from land through water, corner, extension and deletion',()=>{
   world.remove(dock);world.undo();assert.equal(world.items.length,2);
   world.redo();assert.equal(world.items.length,1);
 });
+
+import {Orbit} from '../src/orbit.js';
+test('custom top remains stable under yaw, full tilt, roll and locked axes',()=>{
+  const o=new Orbit();
+  for(const n of [V(0,-1),sphere(112,24),sphere(-78,-56)]){
+    o.setTop(n);o.rotate(2,0);
+    assert.ok(n.clone().applyQuaternion(o.target).distanceTo(V(0,1))<1e-6);
+    o.rotate(1,Math.PI);
+    assert.ok(n.clone().applyQuaternion(o.target).distanceTo(V(0,-1))<1e-6);
+  }
+  for(const [mode,axis] of [['X',V(1)],['Y',V(0,1)],['Z',V(0,0,1)]]){
+    o.target.identity();o.mode=mode;o.rotate(1,2);
+    assert.ok(axis.clone().applyQuaternion(o.target).distanceTo(axis)<1e-7);
+  }
+});

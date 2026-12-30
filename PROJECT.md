@@ -135,3 +135,4 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 ## M4 checkpoints
 
 1. **Drawing** — Build → Buildings → Jetty draws boardwalks on land and water. Start or end near a deck to join. Delete and redraw individual runs. Water, paths, fences and decks sample the arc up to the first obstruction, then resume from the last valid sample. Release keeps that progress as one edit. Escape cancels. Checks use foundation dimensions, trunks and sampled runs. The original dock remains a starter prop.
+2. **Rotation** — Orbit defaults to local yaw and screen tilt through both poles. Click ground or select an object and choose Set as Top for a new axis. Free restores trackball rotation and inertia. X, Y and Z lock screen axes. Drag vertically for X and horizontally for Y or Z. Shift + arrow keys step by 1°. Reset View restores the original axis.

@@ -9,7 +9,7 @@ import {V,paint} from './models.js';
 const $=id=>document.getElementById(id);
 const aqua=0x6effcd,red=0xff594f,gold=0xffda79;
 
-export function editor(planet,world,camera,canvas,redraw,finish){
+export function editor(planet,world,camera,canvas,redraw,finish,setTop){
   const dialog=$('confirm-world');
   let held=null,invalid=false;
   const ray=new T.Raycaster();
@@ -22,6 +22,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
   ring.renderOrder=3;
   const preview=paint.clone();
   preview.transparent=true;preview.opacity=.72;
+  let surface=null;
   let enabled=false,selected=null,draft=null,shape=null,ghost=null,last=null;
   let hovering=false,dragging=false,problem='',message='';
   function showRing(){
@@ -47,9 +48,10 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     if(rails){world.remove(rails);rails.geometry.dispose();rails=null}
   }
   function controls(){
-    $('copy').hidden=['Fence','Jetty'].includes(selected?.asset.name);
-    $('left').hidden=$('right').hidden=!!selected?.asset.source;
-    $('context').hidden=!selected||!!draft;
+    $('remove').hidden=!selected;
+    $('copy').hidden=!selected||['Fence','Jetty'].includes(selected?.asset.name);
+    $('left').hidden=$('right').hidden=!selected||!!selected.asset.source;
+    $('context').hidden=(!selected&&!surface)||!!draft;
     $('undo').disabled=!planet.history.length;
     $('redo').disabled=!planet.future.length;
     $('cancel').hidden=!!held;
@@ -160,7 +162,8 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     ring.quaternion.setFromUnitVectors(V(0,0,1),item.up);
     ring.scale.setScalar(Math.max(item.asset.radius,.2)+.095);
   }
-  function select(item){
+  function select(item,ground=null){
+    surface=ground;
     panels.close();brush.visible=false;tool=null;repeat=false;
     selected=item;draft=null;message=problem='';hovering=false;last=null;
     document.body.classList.remove('placing');
@@ -203,7 +206,8 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     }
     if(!draft){
       setRay(x,y);
-      select(planet.pick(ray));
+      const item=planet.pick(ray);
+      select(item,item?null:planet.terrainHit(ray)?.point);
       return;
     }
     hover(x,y);
@@ -285,6 +289,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
   $('edit-world').onclick=()=>setEnabled(true);
   $('done').onclick=()=>{setEnabled(false);finish()};
   $('cancel').onclick=cancel;
+  $('top').onclick=()=>{setTop(selected?.point||surface);select(null)};
   $('copy').onclick=()=>begin(planet.duplicate(selected));
 
   $('left').onclick=()=>turn(1);
