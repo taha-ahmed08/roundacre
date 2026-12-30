@@ -134,7 +134,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
 | M6 | Deferred until after v1.0 | Asset expansion |
 | M7 / M7.1 | Approved (v0.7.0) | Performance, stability, multiple displays, local weather and world generation |
-| M8 | Awaiting final approval | Apple Silicon packaging and login startup for v1.0 |
+| M8 | Complete (v1.0.0) | Apple Silicon packaging and login startup for v1.0 |
 
 ## M4 checkpoints
 
@@ -228,11 +228,13 @@ The populated Summer rebuild benchmark averaged **41.1 → 10.4 ms** including *
 
 **Automated results** — 29 tests passed including eight seeds per season, connected approaches, undo, weather direction and vegetation dependence. The rebuilt signed app passed the native check on two connected screens. It exercised primary, all and specific display modes, secondary WebGL rendering, click-through flags, 100% and 75% independent scales, a shared switch to Spring, window resizing and simulated sleep/session recovery.
 
-## M8 release candidate
+## M8 release — v1.0.0 complete
+
+RoundAcre v1.0.0 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
 
 The offline app bundles the renderer and RoundAcre.icns. Regenerate the icon from RoundAcre.svg with `bash macos/icon.sh` using librsvg and iconutil. Desktop → Launch at Login uses SMAppService.mainApp and reads the system registration status. The globe menu retains Edit World and Quit RoundAcre. Keep the bundle identifier and Application Support directory stable across updates.
 
-After `npm ci`, run `bash macos/package.sh` on macOS. The ignored dist directory contains a drag-to-Applications DMG, ZIP, SHA256SUMS, installation guide and release notes. Only publish after approval. For distribution set SIGN_IDENTITY to a Developer ID Application identity and NOTARY_PROFILE to a notarytool Keychain profile before packaging. Verify stapled artifacts and test a downloaded copy on a clean Mac before uploading.
+After `npm ci`, run `bash macos/package.sh` on macOS. The ignored dist directory contains a drag-to-Applications DMG, ZIP, SHA256SUMS, installation guide and release notes. Only publish after approval. For future notarized releases set SIGN_IDENTITY to a Developer ID Application identity and NOTARY_PROFILE to a notarytool Keychain profile before packaging. Verify stapled artifacts and test a downloaded copy on a clean Mac before uploading.
 
 All 29 automated tests passed. The local arm64 preview passed signature and archive checks, DMG mounting, installation into Applications, Spotlight indexing, launch, quit and restart. The installed app passed the native wallpaper and editor check including click-through, multi-display sync and save recovery. Existing data survived installation and restart with only an orientation change. No valid signing identity was available, so this preview is ad hoc and unnotarized. The user subsequently confirmed Launch at Login after restart. The service registration implementation and preference are unchanged.
 
@@ -240,7 +242,7 @@ All 29 automated tests passed. The local arm64 preview passed signature and arch
 
 The [RoundAcre repository](https://github.com/taha-ahmed08/roundacre) retains the existing history, branches and tags. The approved Homestead SVG supplies all ten macOS icon variants. Keep `local.littleorbit.wallpaper`, the existing Application Support path, browser prefix `littleOrbit.v1.` and SMAppService registration for upgrade compatibility.
 
-The RoundAcre 1.0.0 arm64 DMG passed verification. The installed app passed the native check and appeared once in Applications via Spotlight. All 29 automated tests passed. Ten existing JSON records were checked after launch, allowing for live orientation updates. M8 awaits final approval before merge, tagging and publication.
+The RoundAcre 1.0.0 arm64 DMG passed verification. The installed app passed the native check and appeared once in Applications via Spotlight. All 29 automated tests passed. Ten existing JSON records were checked after launch, allowing for live orientation updates. M8 and v1.0.0 are approved and complete.
 
 ### M8 final readiness review
 

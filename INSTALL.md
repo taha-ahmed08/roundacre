@@ -8,7 +8,7 @@ Requires an Apple Silicon Mac running macOS 13 or newer. No server, account, net
 4. Choose **Edit World** and open the gear. Under **Desktop**, select displays, adjust framing or enable **Launch at Login**. Approve in System Settings → General → Login Items if prompted.
 5. Click Done to restore normal desktop interaction. Choose **Quit RoundAcre** to reveal the underlying wallpaper.
 
-The local preview is ad-hoc signed. macOS may block downloaded copies without Developer ID signing and notarization. Use a verified, notarized release for distribution. Keep Gatekeeper enabled.
+RoundAcre v1.0.0 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
 
 ## Data and updates
 
