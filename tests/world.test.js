@@ -333,3 +333,20 @@ test('custom top remains stable under yaw, full tilt, roll and locked axes',()=>
     assert.ok(axis.clone().applyQuaternion(o.target).distanceTo(axis)<1e-7);
   }
 });
+
+import {serialize,restore} from '../src/saves.js';
+test('save round trip retains edits, legacy ponds, paths and drawn runs',()=>{
+  world.apply([],true,{ponds:[V(0,1)],path:null});
+  world.finishWater([V(0,-1)],false);
+  world.land.stroke(sphere(0,0),sphere(5,0),false);world.finishPath();
+  world.finishFence([sphere(0,0),sphere(5,0)]);
+  world.finishFence([sphere(90,75),V(0,1)],'Jetty');
+  world.save(turnBy(world.fresh(get('Pine').asset),.53));
+  const saved=JSON.stringify(serialize(world)),mesh=checksum(world.batch.geometry),land=checksum(world.land.geometry);
+  world.apply(world.starter);
+  restore(world,JSON.parse(saved));
+  assert.equal(JSON.stringify(serialize(world)),saved);
+  assert.equal(checksum(world.batch.geometry),mesh);
+  assert.equal(checksum(world.land.geometry),land);
+  assert.ok(world.terrain.ponds[0].isVector3);
+});

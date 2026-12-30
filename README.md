@@ -14,7 +14,7 @@ open "build/Little Orbit.app"
 
 Open the globe menu and choose **Adjust Desktop…** to change the wallpaper framing. Drag to rotate, Shift-drag to reposition, and scroll to adjust size. Press **Esc** to restore click-through mode. Choose **Edit World…** to edit individual objects. Quit through the globe menu to reveal your existing wallpaper.
 
-The local build targets the primary display and keeps adjustments for this session. Run `node --test tests/world.test.js` for the spherical editing tests. See [PROJECT.md](PROJECT.md) for limitations and test instructions.
+The local build targets the primary display and saves adjustments locally. Run `node --test tests/world.test.js` for the spherical editing tests. See [PROJECT.md](PROJECT.md) for limitations and test instructions.
 
 ## Browser launch
 

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {random,V,pi} from './models.js';
+import {storage,serialize,restore} from './saves.js';
 import {Orbit} from './orbit.js';
 import {Planet} from './world.js';
 import {editor} from './editor.js';
@@ -76,10 +77,46 @@ function position(x,y){
   cx=T.MathUtils.clamp(x,0,1);cy=T.MathUtils.clamp(y,0,1);
   canvas.style.left=cx*100+'%';canvas.style.top=cy*100+'%';
 }
+let desktopView=null,saveTimer,dirty=false;
+function saveError(error){
+  console.warn('Little Orbit storage',error);
+  $('#save-error').hidden=false;
+}
+const store=storage(WALLPAPER,saveError);
+let season='Summer';
+function saveWorld(){
+  if(dirty&&store.write(season,serialize(planet)))dirty=false;
+  return !dirty;
+}
+planet.onChange=()=>{dirty=true;saveWorld()};
+function saveView(){
+  clearTimeout(saveTimer);
+  return store.write('view-'+season,{...(desktopView||{cx,cy,scale:targetZoom}),
+    orientation:target.toArray(),top:orbit.top.toArray(),mode:orbit.mode});
+}
+function flush(){
+  return saveWorld()&&saveView();
+}
+function scheduleView(){
+  clearTimeout(saveTimer);saveTimer=setTimeout(saveView,350);
+}
+function loadWorld(){
+  const data=store.read(season);
+  if(data){
+    try{restore(planet,data)}catch(error){saveError(error)}
+  }
+  const view=store.read('view-'+season)||{cx:.5,cy:.5,scale:1,orientation:[0,0,0,1],top:[0,1,0],mode:'Orbit'};
+  target.fromArray(view.orientation).normalize();world.quaternion.copy(target);
+  orbit.top.fromArray(view.top).normalize();rotation.value=orbit.mode=view.mode;spin.identity();
+  if(desktopView)desktopView={cx:view.cx,cy:view.cy,scale:view.scale};
+  else {position(view.cx,view.cy);targetZoom=zoom=view.scale}
+}
+loadWorld();
+window.addEventListener('pagehide',flush);
 if(WALLPAPER){
-  let desktopView=null;
   motion.onchange=()=>{reduced=motion.matches;changed=true;wake()};
   window.orbit={
+    flush,saveError,
     power(stop,eco){
       paused=stop;lowPower=eco;
       if(stop){clearTimeout(timer);cancelAnimationFrame(pending);pending=0}
@@ -100,6 +137,7 @@ if(WALLPAPER){
         targetZoom=zoom=desktopView.scale;
         desktopView=null;
       }
+      flush();
       // Clear editor overlays before the native host can reapply manual pause.
       cancelAnimationFrame(pending);
       frame(performance.now());
@@ -130,7 +168,7 @@ function frame(now){
   if(!pointers.size){
     target.premultiply(spin.clone().slerp(identity,1-ms/16.667)).normalize();
     spin.slerp(identity,1-Math.exp(-ms*.006));
-    if(spin.angleTo(identity)<.0001)spin.identity();
+    if(spin.angleTo(identity)<.0001){if(spin.angleTo(identity)>0)scheduleView();spin.identity()}
   }
   world.quaternion.slerp(target,pointers.size?1-Math.exp(-ms*.04):follow);
   zoom+=(targetZoom-zoom)*follow;
@@ -147,6 +185,7 @@ function frame(now){
   renderer.render(scene,camera);changed=false;
 }
 function busy(){
+  scheduleView();
   if(WALLPAPER){wake();return}
   document.body.classList.add('busy');clearTimeout(idleTimer);
   idleTimer=setTimeout(()=>document.body.classList.remove('busy'),1550);
@@ -159,6 +198,7 @@ function zoomBy(f){
   targetZoom=T.MathUtils.clamp(targetZoom*f,.55,3.2);busy();
 }
 function reset(){
+  scheduleView();
   orbit.top.set(0,1,0);rotation.value=orbit.mode="Orbit";
   spin.identity();target.identity();targetZoom=1;changed=true;
   if(WALLPAPER){
@@ -196,7 +236,7 @@ main.onpointermove=e=>{
   const before=pointers.size===2?distance():0;
   const x=(e.clientX-p.x)/(radius*zoom),y=(e.clientY-p.y)/(radius*zoom);
   p.x=e.clientX;p.y=e.clientY;
-  if(movingPlanet){position(cx+x*radius*zoom/innerWidth,cy+y*radius*zoom/innerHeight);return}
+  if(movingPlanet){scheduleView();position(cx+x*radius*zoom/innerWidth,cy+y*radius*zoom/innerHeight);return}
   if(before)zoomBy(distance()/before);
   else if(pointers.size===1){
     rotate(x,y);

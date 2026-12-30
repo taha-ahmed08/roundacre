@@ -21,6 +21,30 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     var manualPause = false
     let testing = CommandLine.arguments.contains("--check")
 
+    lazy var directory: URL = {
+        let files = FileManager.default
+        if testing { return files.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
+        return files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Little Orbit")
+    }()
+    func installSaves() {
+        let files = FileManager.default
+        var saved = [String:String]()
+        let urls = (try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for url in urls where url.pathExtension == "json" {
+            saved[url.deletingPathExtension().lastPathComponent] = try? String(contentsOf: url, encoding: .utf8)
+        }
+        let json = (try? JSONSerialization.data(withJSONObject: saved)) ?? Data("{}".utf8)
+        let script = "window.orbitFiles = " + String(decoding: json, as: UTF8.self)
+        let controller = web.configuration.userContentController
+        controller.removeAllUserScripts()
+        controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard ready else { return .terminateNow }
+        web.evaluateJavaScript("orbit.flush()") { _,_ in sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         status.button?.image = NSImage(systemSymbolName: "globe.americas.fill", accessibilityDescription: "Little Orbit")
         status.button?.toolTip = "Little Orbit"
@@ -48,6 +72,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         window.contentView = web
         web.navigationDelegate = self
         web.configuration.userContentController.add(self, name: "finish")
+        web.configuration.userContentController.add(self, name: "save")
+        installSaves()
         web.underPageBackgroundColor = .black
         resize()
         wallpaper()
@@ -93,7 +119,14 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        if worldMode && message.frameInfo.isMainFrame { wallpaper() }
+        guard message.frameInfo.isMainFrame else { return }
+        if message.name == "finish" { if worldMode { wallpaper() }; return }
+        guard let body = message.body as? [String:String], let key = body["key"],
+              let value = body["value"], key.range(of: "^[A-Za-z-]+$", options: .regularExpression) != nil else { return }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(value.utf8).write(to: directory.appendingPathComponent(key + ".json"), options: .atomic)
+        } catch { web.evaluateJavaScript("orbit.saveError()") }
     }
     @objc func startWorld() {
         guard ready, !window.editing else { return }
@@ -144,6 +177,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         ready = false
         wallpaper()
         edit.isEnabled = false
+        installSaves()
         webView.reload()
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -216,6 +250,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                     self.web.evaluateJavaScript("orbit.frames") { after, _ in
                         guard let count = before as? Int, count > 0, after as? Int == count else { exit(1) }
                         print("Paused frame count stable at",count)
+                        let view = self.directory.appendingPathComponent("view-Summer.json")
+                        guard FileManager.default.fileExists(atPath: view.path) else { exit(1) }
+                        try? FileManager.default.removeItem(at: self.directory)
                         exit(0)
                     }
                 }

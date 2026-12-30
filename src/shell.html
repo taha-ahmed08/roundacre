@@ -30,6 +30,8 @@ footer i{width:3px;height:3px;background:#8492ae;border-radius:50%;margin:0 8px}
 .immersive button{pointer-events:none}
 .immersive main{cursor:none}
 .immersive main:active{cursor:grabbing}
+body:not(.editing) #save-error{display:none}
+#save-error{position:fixed;top:12%;left:50%;transform:translateX(-50%);background:#572b36;padding:8px 14px;border-radius:12px}
 #warning{position:absolute;top:50%;width:100%;text-align:center}
 @media(max-width:640px){header{left:5vw;right:5vw;gap:9px}h1{font-size:21px}#logo{width:35px}footer{font-size:12px;gap:8px}button{width:36px;height:36px}}
 @media(pointer:coarse){#scroll{display:none}#touch{display:inline;opacity:1}}
@@ -100,6 +102,7 @@ body.holding main{cursor:grabbing}
 <svg viewBox="0 0 24 24"><path d="M12 2v20m-3-17 3-3 3 3M9 19l3 3 3-3M2 12h20M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>Drag to rotate<i></i>
 <svg viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="6.5"/><path d="M12 7v4"/></svg><span id="scroll">Scroll to zoom</span><span id="touch">Pinch to zoom</span>
 </footer>
+<div id="save-error" role="alert" hidden>Local save unavailable</div>
 <aside id="workbench" hidden aria-label="World editor">
   <div id="drawer" hidden>
     <div id="categories" role="tablist" aria-label="Build categories"></div>

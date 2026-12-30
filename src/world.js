@@ -215,7 +215,7 @@ export class Planet {
     this.history.push(this.snapshot());
     if(this.history.length>80)this.history.shift();
     this.future.length=0;
-    this.apply(items,blank,terrain);
+    this.apply(items,blank,terrain);this.onChange?.();
   }
   brushIssue(tool,n){
     const fence=tool==='Fence',jetty=tool==='Jetty',erase=tool==='Erase water';
@@ -334,10 +334,10 @@ export class Planet {
   }
   remove(item){this.commit(this.items.filter(i=>i.id!==item.id))}
   undo(){
-    if(this.history.length){this.future.push(this.snapshot());this.apply(...this.history.pop())}
+    if(this.history.length){this.future.push(this.snapshot());this.apply(...this.history.pop());this.onChange?.()}
   }
   redo(){
-    if(this.future.length){this.history.push(this.snapshot());this.apply(...this.future.pop())}
+    if(this.future.length){this.history.push(this.snapshot());this.apply(...this.future.pop());this.onChange?.()}
   }
   // Raycaster returns world points but interpolated normals in geometry space.
   terrainHit(ray){
