@@ -18,7 +18,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     var asleep = false
     var locked = false
     var panelOpen = false
-    let testing = CommandLine.arguments.contains("--check")
+    let profiling = CommandLine.arguments.contains("--profile")
+    let testing = CommandLine.arguments.contains("--check") || CommandLine.arguments.contains("--profile")
 
     lazy var directory: URL = {
         let files = FileManager.default
@@ -119,17 +120,22 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(resize), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         nc.addObserver(self, selector: #selector(power), name: .NSProcessInfoPowerStateDidChange, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(resize),
+            name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification,
                      NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(session(_:)), name: name, object: nil)
         }
         if testing {
-            DispatchQueue.main.asyncAfter(deadline: .now()+20) { exit(2) }
+            DispatchQueue.main.asyncAfter(deadline: .now()+45) { exit(2) }
         }
     }
 
     @objc func resize() {
-        if let primary = NSScreen.screens.first { window.setFrame(primary.frame, display: true) }
+        if let primary = NSScreen.screens.first, primary.frame != window.frame {
+            window.setFrame(primary.frame, display: true)
+        }
+        power()
     }
 
     func wallpaper() {
@@ -188,10 +194,14 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
         power()
     }
+    var lastPower: (Bool, Bool)?
     @objc func power() {
         guard ready else { return }
-        let stop = asleep || locked || (!window.editing && (!window.occlusionState.contains(.visible)))
-        web.evaluateJavaScript("orbit.power(\(stop),\(ProcessInfo.processInfo.isLowPowerModeEnabled))")
+        let stop = asleep || locked || !window.isVisible || !window.isOnActiveSpace || !window.occlusionState.contains(.visible)
+        let eco = ProcessInfo.processInfo.isLowPowerModeEnabled
+        if let previous = lastPower, previous == (stop, eco) { return }
+        lastPower = (stop, eco)
+        web.evaluateJavaScript("orbit.power(\(stop),\(eco))")
     }
     @objc func quit() { NSApp.terminate(nil) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -207,10 +217,38 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                 if self.testing { exit(1) }
                 return
             }
+            self.lastPower = nil
             self.ready = true
             self.editWorld.isEnabled = true
             self.power()
-            if self.testing { self.check() }
+            if self.profiling { self.profile() } else if self.testing { self.check() }
+        }
+    }
+    func profile(_ step: Int = 0) {
+        let names = ["Wallpaper", "Editor", "Eco"]
+        if step == names.count {
+            try? FileManager.default.removeItem(at: directory)
+            exit(0)
+        }
+        if step == 1 { startWorld() }
+        if step == 2 { wallpaper(); web.evaluateJavaScript("orbit.power(false,true)") }
+        DispatchQueue.main.asyncAfter(deadline: .now()+1.5) {
+            self.web.evaluateJavaScript("""
+            window.gaps=[];window.prev=0;
+            orbit.sample=t=>{if(window.prev)gaps.push(t-window.prev);window.prev=t};
+            !!document.querySelector('#planet').getContext('webgl2').getExtension('EXT_disjoint_timer_query_webgl2')
+            """) { timer,_ in
+                print("BEGIN",names[step],"GPU timer",timer ?? "unknown");fflush(stdout)
+                DispatchQueue.main.asyncAfter(deadline: .now()+5) {
+                    self.web.evaluateJavaScript("""
+                    orbit.sample=null;gaps.sort((a,b)=>a-b);
+                    JSON.stringify({frames:gaps.length+1,p95:gaps[Math.floor(.95*gaps.length)],max:Math.max(...gaps)})
+                    """) { stats,_ in
+                        print("END",stats ?? "failed");fflush(stdout)
+                        DispatchQueue.main.asyncAfter(deadline: .now()+0.25) { self.profile(step+1) }
+                    }
+                }
+            }
         }
     }
     var restoringTestWorld = false
@@ -237,6 +275,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                       save["blank"] as? Bool == true else { print("Season write failed"); exit(1) }
                 self.restoringTestWorld = true
                 self.wallpaper()
+                // Isolated fixtures should never prevent a healthy season loading.
+                try? Data("{".utf8).write(to: self.directory.appendingPathComponent("Summer.json"))
+                try? Data("{}".utf8).write(to: self.directory.appendingPathComponent("view-Summer.json"))
                 self.installSaves()
                 self.ready = false
                 self.web.reload()
@@ -280,6 +321,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             orbit.escape();
             const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
             click('World');click('Choose World');click('Summer');
+            if(document.querySelector('#save-error').hidden||document.querySelector('#rotation').value!=='Orbit')return null;
             if(tabs.length!==5 || previews.some(count=>count<3))return null;
             return [c.width,c.height,gl.getError(),getComputedStyle(document.querySelector('header')).display,
                     getComputedStyle(document.querySelector('footer')).display,
@@ -342,6 +384,41 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         self.web.evaluateJavaScript("document.querySelector('#pause').click()")
         DispatchQueue.main.asyncAfter(deadline: .now()+0.25) { self.verifyPaused() }
     }
+    // Exercise the same handlers as system notifications without changing
+    // the user's power state, display configuration or active Space.
+    func checkLifecycle(_ step: Int = 0) {
+        if step == 3 {
+            print("Sleep, inactive session and hidden window recovery passed")
+            try? FileManager.default.removeItem(at: directory)
+            exit(0)
+        }
+        if step == 0 {
+            web.evaluateJavaScript("document.querySelector('#pause').click()")
+            let primary = NSScreen.screens.first!
+            print("Screens",NSScreen.screens.count,"primary",primary.frame)
+            precondition(window.collectionBehavior.contains([.canJoinAllSpaces,.stationary]))
+            window.setFrame(primary.frame.insetBy(dx: 60, dy: 40), display: true)
+            resize()
+            precondition(window.frame == primary.frame && window.screen == primary)
+        }
+        if step == 2 { window.orderOut(nil); power() }
+        else { session(Notification(name: step == 0 ? NSWorkspace.screensDidSleepNotification : NSWorkspace.sessionDidResignActiveNotification)) }
+        web.evaluateJavaScript("orbit.frames") { start,_ in
+            DispatchQueue.main.asyncAfter(deadline: .now()+0.45) {
+                self.web.evaluateJavaScript("orbit.frames") { stopped,_ in
+                    guard let n = start as? Int, stopped as? Int == n else { print("Unexpected render",step);exit(1) }
+                    if step == 2 { self.window.orderFrontRegardless(); self.power() }
+                    else { self.session(Notification(name: step == 0 ? NSWorkspace.screensDidWakeNotification : NSWorkspace.sessionDidBecomeActiveNotification)) }
+                    DispatchQueue.main.asyncAfter(deadline: .now()+0.55) {
+                        self.web.evaluateJavaScript("orbit.frames") { resumed,_ in
+                            guard (resumed as? Int ?? 0) > n, self.window.ignoresMouseEvents else { print("Resume failed",step);exit(1) }
+                            self.checkLifecycle(step+1)
+                        }
+                    }
+                }
+            }
+        }
+    }
     func verifyPaused() {
         self.web.evaluateJavaScript("orbit.frames") { before, _ in
             DispatchQueue.main.asyncAfter(deadline: .now()+0.4) {
@@ -350,8 +427,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                     print("Paused frame count stable at",count)
                     let view = self.directory.appendingPathComponent("view-Summer.json")
                     guard FileManager.default.fileExists(atPath: view.path) else { exit(1) }
-                    try? FileManager.default.removeItem(at: self.directory)
-                    exit(0)
+                    self.checkLifecycle()
                 }
             }
         }

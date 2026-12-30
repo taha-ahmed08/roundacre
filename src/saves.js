@@ -32,6 +32,8 @@ export function restore(planet,data,importing=false){
   for(const p of data.ponds){
     if(p.points?(!p.points.length||!p.points.every(n=>unit(n))||typeof p.erase!=='boolean'):!unit(p))throw Error('Invalid shoreline');
   }
+  if(data.path!=null&&(typeof data.path!=='string'||data.path.length!==Math.ceil(planet.land.geometry.attributes.land.count*4/3)*4))
+    throw Error('Invalid path length');
   const path=data.path?new Float32Array(Uint8Array.from(atob(data.path),c=>c.charCodeAt(0)).buffer):null;
   if(path&&(!path.every(Number.isFinite)||path.length!==planet.land.geometry.attributes.land.count))throw Error('Invalid path grid');
   const ponds=data.ponds.map(p=>p.points?{erase:p.erase,points:p.points.map(vector)}:vector(p));
@@ -41,7 +43,7 @@ export function restore(planet,data,importing=false){
     if(typeof row==='number')return planet.starter[row];
     const [id,key,point,q]=row;
     if(typeof key==='string'){
-      if(!['Fence','Jetty'].includes(key)||!point.every(n=>unit(n)))throw Error('Invalid structure');
+      if(!['Fence','Jetty'].includes(key)||!Array.isArray(point)||point.length<2||!point.every(n=>unit(n)))throw Error('Invalid structure');
       return planet.structure.call({blank:data.blank,terrain},key,point.map(vector),id);
     }
     const a=planet.assets[key];
@@ -64,13 +66,13 @@ export function restore(planet,data,importing=false){
 
 // Browser storage is scoped to this origin. The desktop host supplies an
 // isolated file store so rebuilding or moving the application keeps the saves.
-export function storage(native,report){
+export function storage(native,report,corrupt=report){
   const prefix='littleOrbit.v1.';
   function read(key){
     try{
       const value=native?window.orbitFiles[key]:localStorage.getItem(prefix+key);
       return value?JSON.parse(value):null;
-    }catch(error){report(error);return null}
+    }catch(error){if(error instanceof SyntaxError)corrupt(error);else report(error);return null}
   }
   function write(key,data){
     try{
@@ -83,4 +85,13 @@ export function storage(native,report){
     return true;
   }
   return {read,write};
+}
+
+export function readView(view,report){
+  const unit=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite)&&Math.abs(Math.hypot(...a)-1)<.001;
+  if(view&&unit(view.orientation,4)&&unit(view.top,3)&&['Orbit','Free','X','Y','Z'].includes(view.mode)
+    &&[view.cx,view.cy,view.scale].every(Number.isFinite)&&view.cx>=0&&view.cx<=1&&view.cy>=0&&view.cy<=1
+    &&view.scale>=.55&&view.scale<=3.2)return view;
+  if(view!=null)report(new Error('Invalid framing, using default view'));
+  return {cx:.5,cy:.5,scale:1,orientation:[0,0,0,1],top:[0,1,0],mode:'Orbit'};
 }

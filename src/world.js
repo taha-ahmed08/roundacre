@@ -108,12 +108,20 @@ export function collision(candidate,items){
   return null;
 }
 
-function copyPart(src,a,offset,positions,colors,indices,first,matrix){
+const identityMatrix=new T.Matrix4();
+function copyPart(src,a,offset,positions,colors,normals,indices,first,matrix,orientation){
   const start=a.vertex*3,end=start+a.vertices*3;
   colors.set(a.colors||src.attributes.color.array.subarray(start,end),offset*3);
-  const v=V();
-  for(let j=0;j<a.vertices;j++){
-    v.fromBufferAttribute(src.attributes.position,a.vertex+j).applyMatrix4(matrix).toArray(positions,3*(offset+j));
+  // Rigid transforms preserve the local normals of every disjoint model.
+  if(matrix.equals(identityMatrix)){
+    positions.set(src.attributes.position.array.subarray(start,end),offset*3);
+    normals.set(src.attributes.normal.array.subarray(start,end),offset*3);
+  }else{
+    const v=V();
+    for(let j=0;j<a.vertices;j++){
+      v.fromBufferAttribute(src.attributes.normal,a.vertex+j).applyQuaternion(orientation).toArray(normals,3*(offset+j));
+      v.fromBufferAttribute(src.attributes.position,a.vertex+j).applyMatrix4(matrix).toArray(positions,3*(offset+j));
+    }
   }
   for(let j=0;j<a.count;j++)indices[first+j]=src.index.array[a.first+j]+offset-a.vertex;
 }
@@ -122,15 +130,17 @@ export function geometryFor(source,items){
   let nv=0,ni=0;
   for(const {asset} of items){nv+=asset.vertices;ni+=asset.count}
   const positions=new Float32Array(nv*3), colors=new Float32Array(nv*3), indices=new Uint32Array(ni);
+  const normals=new Float32Array(nv*3);
   let vertex=0,index=0;
   for(const item of items){
-    copyPart(item.asset.source||source,item.asset,vertex,positions,colors,indices,index,item.matrix);
+    copyPart(item.asset.source||source,item.asset,vertex,positions,colors,normals,indices,index,item.matrix,item.orientation);
     vertex+=item.asset.vertices;index+=item.asset.count;
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.BufferAttribute(positions,3));
   g.setAttribute('color',new T.BufferAttribute(colors,3));
-  g.setIndex(new T.BufferAttribute(indices,1));g.computeVertexNormals();
+  g.setAttribute('normal',new T.BufferAttribute(normals,3));
+  g.setIndex(new T.BufferAttribute(indices,1));
   return g;
 }
 

@@ -61,6 +61,7 @@ export function life(planet,clearance){
     const home=item.point.clone().normalize();
     actors.push({item,style,rate,rand,local,orient,home,offset:planet.offsets.get(item.id),phase:rand(0,6),wait:rand(1,14)});
   }
+  planet.hasAnimals=actors.length>0;
   let last=null,elapsed=0;
   function plan(actor){
     const {home,rand,orient,item}=actor;

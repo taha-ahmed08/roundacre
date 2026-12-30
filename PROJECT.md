@@ -131,8 +131,9 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M2 / M2.1 | Approved (v0.3.0) | Spherical editing, direct dragging and world management |
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
-| M5 / M5.1 | Awaiting approval | Wallpaper personalization |
-| M6 | Deferred | Scope to be confirmed |
+| M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
+| M6 | Deferred until after v1.0 | Asset expansion |
+| M7 | Awaiting approval | Performance and stability |
 
 ## M4 checkpoints
 
@@ -188,3 +189,29 @@ Manual rotation moved from the toolbar into Settings → Rotation. Automatic rot
 **src/space.js** overlays up to 24 glints on existing stars and reuses the environment clock. Pause, disabled environmental motion, Reduced Motion and native suspension stop updates. Low Power Mode reduces the update frequency. Changing backgrounds removes all overlays.
 
 25 automated tests passed. The rebuilt arm64 app passed signature verification and the native smoke check, including rotation settings, effect toggles, gradient isolation, pause and click-through.
+
+## M7 performance and stability
+
+Terrain shading caches the affected vertices for each immutable contact patch in a weak map. Rebuilding a batch copies untouched geometry and rotates existing normals for moved props. Static lighting and camera parameters no longer need recalculation on every idle frame. A cleared scene with only Space overlays can animate without redrawing WebGL. Low Power Mode keeps the 12 fps idle target and slower background updates. AppKit suppresses duplicate power events and suspends the renderer when hidden, fully occluded, off the active Space, asleep or in an inactive session. Partial coverage may still render.
+
+Malformed settings fall back per field. Invalid framing returns to the default view. Unreadable world JSON or invalid layout records leave the affected season on its starter with a warning. This cannot reconstruct lost edits. The next confirmed edit saves the replacement. Import validation happens before replacement, with Undo available on success.
+
+### Measurements
+
+Apple M5 Pro, two displays, default Summer, native WebKit, same profile harness on v0.6.0 and M7. Run `"build/Little Orbit.app/Contents/MacOS/LittleOrbit" --profile` for frame statistics in three isolated five-second samples after warmup. Editor means open without gestures. Eco requests Low Power Mode pacing through the bridge. The harness leaves system power settings unchanged.
+
+| Mode | CPU % of one core | Footprint MiB | Device GPU % | Process energy rate mW | Frame gap p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wallpaper | 21.5 → 24.4 | 550 → 551 | 38 → 39 | 164 → 138 | 34 → 34 |
+| Editor | 23.8 → 23.9 | 555 → 555 | 26 → 25 | 82 → 85 | 34 → 34 |
+| Eco wallpaper | 14.0 → 13.7 | 555 → 555 | 17 → 16 | 64 → 58 | 84 → 84 |
+
+Separate process sampling used macOS proc_pid_rusage v6 for the host and newly launched WebKit processes, summing CPU time, physical footprint and energy counter deltas. GPU percentages average eight IORegistry device samples and include other apps. WebKit did not provide a GPU timer. Process energy excludes whole-system battery draw. These are short observations with variable background load. A repeat editor run reached 48 ms p95. There is no consistent idle CPU or battery improvement. A timer-based scheduling experiment increased jitter and was removed.
+
+The populated Summer rebuild benchmark averaged **41.1 → 10.4 ms** including **12.83 → 0.08 ms** for warm contact shading. Node timed 15 calls to Planet.apply with unchanged items and separately 15 calls to land.reShade with the same samples after warmup. These timings exclude GPU presentation and disk writes.
+
+### Verification
+
+- **Automated** — 27 Node tests passed, covering approved buffers, object edits, strokes, rotation, settings, animation, malformed records and export/import round trips with undo across all seasons.
+- **Native** — Local signature and `--check` passed. Tests include seasonal save reload, deliberately damaged Summer data, editor controls, WebGL pixels, pause, desktop ordering and click-through. With two screens attached, the window targeted the primary, resized and restored bounds. The test hid and reopened the window and simulated sleep/wake and inactive-session notifications, checking frame suspension and recovery. It asserted all-Spaces and stationary flags.
+- **Manual validation still required** — Physical sleep and unlock, switching Spaces and Mission Control, full-screen coverage, monitor hot-plug and primary-display reassignment, Finder and Dock interaction, file picker workflows and sustained battery measurements. The wallpaper remains primary-display only.

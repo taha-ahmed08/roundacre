@@ -1,8 +1,8 @@
 import * as T from 'three';
 import {spaceLayer,effects} from './space.js';
-import {defaults,settings,darkness,weather} from './settings.js';
+import {readSettings,settings,darkness,weather} from './settings.js';
 import {random,V,pi,glow} from './models.js';
-import {storage,serialize,restore} from './saves.js';
+import {storage,serialize,restore,readView} from './saves.js';
 import {Orbit} from './orbit.js';
 import {seasons} from './seasons.js';
 import {Planet} from './world.js';
@@ -72,11 +72,11 @@ let zoom=1,targetZoom=1,radius=200,last=0,idleTimer,changed=true;
 const target=orbit.target,spin=new T.Quaternion(),identity=new T.Quaternion(),pointers=new Map();
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 let reduced=motion.matches, paused=false, lowPower=false, pending=0, timer=0;
-let autoSpeed=0,autoLast=null,nextFrame=0;
+let contextLost=false,autoSpeed=0,autoLast=null,nextFrame=0;
 let cx=.5,cy=.5, movingPlanet=false;
 function wake(){
   clearTimeout(timer);
-  if(!paused&&!pending)pending=requestAnimationFrame(frame);
+  if(!paused&&!pending&&!contextLost)pending=requestAnimationFrame(frame);
 }
 function position(x,y){
   cx=T.MathUtils.clamp(x,0,1);cy=T.MathUtils.clamp(y,0,1);
@@ -85,13 +85,18 @@ function position(x,y){
 let desktopView=null,saveTimer,dirty=false;
 function saveError(error){
   console.warn('Little Orbit storage',error);
+  $('#save-error').textContent='Local save unavailable';
   $('#save-error').hidden=false;
 }
-const store=storage(WALLPAPER,saveError);
-const p={...defaults,...store.read('settings')};
+function recoveryError(error){
+  saveError(error);
+  $('#save-error').textContent='Invalid save data · Loaded defaults for affected data';
+}
+const store=storage(WALLPAPER,saveError,recoveryError);
+const p=readSettings(store.read('settings'),recoveryError);
 let dusk=darkness(p.lighting),environmentTime=0,desktopPhoto='';
 const savedSeason=store.read('active');
-let season=Object.hasOwn(seasons,savedSeason)?savedSeason:'Summer';
+let season=typeof savedSeason==="string"&&Object.hasOwn(seasons,savedSeason)?savedSeason:'Summer';
 function saveWorld(){
   if(dirty&&store.write(season,serialize(planet)))dirty=false;
   return !dirty;
@@ -112,9 +117,9 @@ function loadWorld(){
   planet.configure(season);
   const data=store.read(season);
   if(data){
-    try{restore(planet,data)}catch(error){saveError(error)}
+    try{restore(planet,data)}catch(error){recoveryError(error)}
   }
-  const view=store.read('view-'+season)||{cx:.5,cy:.5,scale:1,orientation:[0,0,0,1],top:[0,1,0],mode:'Orbit'};
+  const view=readView(store.read('view-'+season),recoveryError);
   target.fromArray(view.orientation).normalize();world.quaternion.copy(target);
   orbit.top.fromArray(view.top).normalize();rotation.value=orbit.mode=view.mode;spin.identity();
   if(desktopView)desktopView={cx:view.cx,cy:view.cy,scale:view.scale};
@@ -141,7 +146,7 @@ function sky(){
   const image=p.background==='Image'?store.read('image'):desktopPhoto;
   if(p.background==='Solid')el.style.background=p.color;
   else if(p.background==='Gradient')el.style.background='linear-gradient(145deg,'+p.color+','+p.end+')';
-  else if(!space&&image)el.style.background='center / cover no-repeat url("'+image+'")';
+  else if(!space&&typeof image==='string'&&image.startsWith('data:image/jpeg;base64,'))el.style.background='center / cover no-repeat url("'+image+'")';
   else if(!space)$('#notice').textContent=p.background==='Image'?'Choose an image':'Wallpaper unavailable';
 }
 function updateSettings(id){
@@ -183,11 +188,13 @@ function desktopChanged(){
   }
   scheduleView();
 }
+let appliedLight;
 function illuminate(ms){
   const goal=darkness(p.lighting);
   dusk+= (goal-dusk)*(reduced?1:1-Math.exp(-ms*.006));
   if(Math.abs(goal-dusk)<.001)dusk=goal;
-  glow.value=dusk;
+  if(appliedLight===dusk)return dusk!==goal;
+  appliedLight=glow.value=dusk;
   sunlight.intensity=2.95-2.35*dusk;rim.intensity=2.6-1.43*dusk;
   fill.intensity=1.31-.68*dusk;ambient.intensity=1.58-1.06*dusk;
   sunlight.color.setHex(0xffedc9).lerp(moon,dusk);
@@ -211,7 +218,7 @@ if(WALLPAPER){
     },
     get orientation(){return world.quaternion.toArray()},
     power(stop,eco){
-      if(stop||paused)autoLast=null;
+      if(stop||paused){autoLast=null;nextFrame=0}
       paused=stop;lowPower=eco;
       updateSettings('power');
       if(stop){clearTimeout(timer);cancelAnimationFrame(pending);pending=0}
@@ -246,19 +253,30 @@ function resize(){
   const side=Math.max(w,h);
   // Only the transparent part of the screen occupied by the scene needs WebGL.
   const dim=Math.min(Math.ceil(radius*4.23*zoom),side);
-  renderer.setPixelRatio(dpr);renderer.setSize(Math.min(w,dim),Math.min(h,dim));
+  if(renderer.getPixelRatio()!==dpr)renderer.setPixelRatio(dpr);
+  if(canvas.clientWidth!==Math.min(w,dim)||canvas.clientHeight!==Math.min(h,dim))
+    renderer.setSize(Math.min(w,dim),Math.min(h,dim));
   changed=true;wake();
 }
 function frame(now){
   pending=0;
-  if(paused)return;
+  if(paused||contextLost)return;
   const ms=Math.min(50,now-last);
   const transition=illuminate(ms);
   const active=transition||changed||pointers.size||Math.abs(zoom-targetZoom)>.0001||world.quaternion.angleTo(target)>.0001||spin.angleTo(identity)>.0001;
   // Pace idle renders against a deadline, avoiding timer + vsync drift.
   const interval=1000/(lowPower?12:30);
   const still=reduced||p.pause;
-  if(!active&&(still||(!p.environment&&(!p.animals||edit.enabled)&&(!autoSpeed||edit.enabled)))){
+  const animals=p.animals&&!edit.enabled&&planet.hasAnimals;
+  const scenery=p.environment&&(planet.weather||planet.animated.children.length);
+  if(!active&&(still||(!scenery&&!animals&&(!autoSpeed||edit.enabled)))){
+    // A cleared world may have only background animation. Leave WebGL idle.
+    if(!still&&p.environment&&animateSpace){
+      environmentTime+=Math.min(.2,(now-last)*.001);
+      animateSpace(environmentTime,lowPower);last=now;
+      timer=setTimeout(wake,lowPower?110:45);
+      return;
+    }
     if(p.lighting==='Automatic')timer=setTimeout(redraw,30000);
     return;
   }
@@ -282,14 +300,16 @@ function frame(now){
   }
   world.quaternion.slerp(target,pointers.size?1-Math.exp(-ms*.04):follow);
   zoom+=(targetZoom-zoom)*follow;
-  const scale=10/(radius*zoom),extent=Math.ceil(radius*zoom*4.23);
-  const w=Math.min(innerWidth,extent),h=Math.min(innerHeight,extent);
-  if(Math.min(canvas.clientWidth-w,canvas.clientHeight-h)<-2||canvas.clientWidth>w*1.3||canvas.clientHeight>h*1.3)
-    renderer.setSize(Math.min(innerWidth,Math.ceil(w*1.15)),Math.min(innerHeight,Math.ceil(h*1.15)));
-  camera.aspect=canvas.clientWidth/canvas.clientHeight;
-  camera.fov=360/pi*Math.atan(canvas.clientHeight*scale/(2*camera.position.z));
-  camera.updateProjectionMatrix();
-  document.body.classList.toggle('close',radius*zoom>innerHeight*.304);
+  if(active){
+    const scale=10/(radius*zoom),extent=Math.ceil(radius*zoom*4.23);
+    const w=Math.min(innerWidth,extent),h=Math.min(innerHeight,extent);
+    if(Math.min(canvas.clientWidth-w,canvas.clientHeight-h)<-2||canvas.clientWidth>w*1.3||canvas.clientHeight>h*1.3)
+      renderer.setSize(Math.min(innerWidth,Math.ceil(w*1.15)),Math.min(innerHeight,Math.ceil(h*1.15)));
+    camera.aspect=canvas.clientWidth/canvas.clientHeight;
+    camera.fov=360/pi*Math.atan(canvas.clientHeight*scale/(2*camera.position.z));
+    camera.updateProjectionMatrix();
+    document.body.classList.toggle('close',radius*zoom>innerHeight*.304);
+  }
   planet.tick(reduced?1:environmentTime,still||!p.animals||edit.enabled,now*.001);
   if(WALLPAPER)window.orbit.sample?.(now,planet.batch.geometry.attributes.position.version);
   edit.update(active);
@@ -399,5 +419,10 @@ window.onkeydown=e=>{
   if(action){action();e.preventDefault()}
 };
 motion.onchange=()=>{reduced=motion.matches;updateSettings('power')};
-window.onresize=resize;
+let resizeRequest;
+window.onresize=()=>{
+  if(!resizeRequest)resizeRequest=requestAnimationFrame(()=>{resizeRequest=0;resize()});
+};
+canvas.addEventListener('webglcontextlost',()=>{contextLost=true;flush();cancelAnimationFrame(pending);pending=0;clearTimeout(timer)});
+canvas.addEventListener('webglcontextrestored',()=>{contextLost=false;resize();redraw()});
 updateSettings('defaults');

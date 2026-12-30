@@ -175,17 +175,25 @@ export function ground(blank=false,theme={}){
     position.needsUpdate=land.needsUpdate=true;
     geo.computeVertexNormals();geo.boundingSphere=null;
   };
+  // Cache each immutable footprint's sparse influence. Terrain edits change
+  // height but never the radial sample directions. Keep multiplication order.
+  const influence=new WeakMap(),shadeValues=new Float64Array(directions.length);
   mesh.reShade=samples=>{
-    const {position,land}=geo.attributes;
-    for(let i=0;i<position.count;i++){
-      const n=directions[i];
-      let ao=1;
-      for(const p of samples){
-        const dist=n.distanceToSquared(p.n);
-        if(dist<p.r2)ao*=1-p.strength*(1-dist/p.r2)**1.55;
+    const {land}=geo.attributes;
+    shadeValues.fill(1);
+    for(const p of samples){
+      let hits=influence.get(p);
+      if(!hits){
+        hits=[];
+        for(let i=0;i<directions.length;i++){
+          const dist=directions[i].distanceToSquared(p.n);
+          if(dist<p.r2)hits.push(i,1-p.strength*(1-dist/p.r2)**1.55);
+        }
+        influence.set(p,hits);
       }
-      land.setZ(i,max(.22,ao)*grain[i]);
+      for(let j=0;j<hits.length;j+=2)shadeValues[hits[j]]*=hits[j+1];
     }
+    for(let i=0;i<directions.length;i++)land.setZ(i,max(.22,shadeValues[i])*grain[i]);
     land.needsUpdate=true;
   };
   return mesh;

@@ -137,3 +137,21 @@ export function weather(name){
     layer.append(bit);
   }
 }
+
+export function readSettings(saved,report){
+  const result={...defaults};
+  if(saved==null)return result;
+  const choices={background:['Space','Solid','Gradient','Image','macOS wallpaper'],
+    lighting:['Day','Night','Automatic'],weather:['Off','Rain','Snow','Falling leaves'],speed:['Slow','Normal','Fast']};
+  for(const key of Object.keys(defaults)){
+    if(!Object.hasOwn(saved,key))continue;
+    const value=saved[key];
+    const valid=choices[key]?choices[key].includes(value):
+      typeof defaults[key]==='boolean'?typeof value==='boolean':
+      typeof defaults[key]==='number'?Number.isFinite(value)&&value>=0&&value<=200:
+      typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
+    if(valid)result[key]=value;
+    else report(new Error('Invalid setting: '+key));
+  }
+  return result;
+}

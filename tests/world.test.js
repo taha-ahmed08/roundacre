@@ -511,3 +511,38 @@ test('Space overlays have independent timing, eco pacing and no non-space residu
     }
   }finally{if(original)globalThis.document=original;else delete globalThis.document}
 });
+
+import {readView,storage} from '../src/saves.js';
+import {readSettings} from '../src/settings.js';
+test('malformed saves fall back independently and keep healthy preferences',()=>{
+  const errors=[],report=e=>errors.push(e.message);
+  const old=globalThis.window;
+  try{
+    globalThis.window={orbitFiles:{Winter:'{"version":',Autumn:'{"version":1}'}};
+    const store=storage(true,report);
+    assert.equal(store.read('Winter'),null);
+    assert.equal(store.read('Autumn').version,1);
+    const clean=readView(null,report);
+    for(const bad of [{cx:Infinity},{scale:-1},{orientation:null},{mode:'bad'},{top:[0,0,0]}])
+      assert.deepEqual(readView({...clean,...bad},report),clean);
+    const settings=readSettings({density:1e20,lighting:'Night',auto:'false',speed:42},report);
+    assert.deepEqual(settings,{...defaults,lighting:'Night'});
+    assert.equal(errors.length,9);
+  }finally{if(old)globalThis.window=old;else delete globalThis.window}
+});
+
+test('all seasons export, import, undo and reject damaged terrain without mutation',()=>{
+  for(const name of Object.keys(seasons)){
+    world.configure(name);
+    world.remove(world.items[0]);
+    const data=JSON.parse(JSON.stringify({season:name,world:serialize(world)}));
+    const before=checksum(world.batch.geometry);
+    world.commit([],true);
+    restore(world,data.world,true);
+    assert.equal(checksum(world.batch.geometry),before);
+    for(const broken of [{path:'AAAA'},{items:[999999]},{next:0},{version:-1},{ponds:[{points:[],erase:true}]}])
+      assert.throws(()=>restore(world,{...data.world,...broken},true));
+    assert.equal(checksum(world.batch.geometry),before);
+    world.undo();assert.equal(world.items.length,0);
+  }
+});
