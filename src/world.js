@@ -9,10 +9,10 @@ import {garden} from './garden.js';
 // still costs a single draw for all static props, independent of object count.
 class Catalog extends Model {
   assets=[];
-  start(name,normal,radius){
+  start(name,normal,radius,yaw=0){
     this.close();
     const origin=normal.clone().multiplyScalar(height(normal));
-    this.current={index:this.assets.length,name,origin,radius,up:normal.clone(),vertex:this.positions.length/3,
+    this.current={index:this.assets.length,name,origin,radius,yaw,up:normal.clone(),vertex:this.positions.length/3,
       first:this.indices.length,shadeStart:patches.length};
     this.assets.push(this.current);
   }
@@ -109,7 +109,7 @@ export class Planet {
     this.assets=models.assets;
     this.starter=this.assets.map((a,i)=>pose(i,a));
     this.next=this.starter.length;
-    this.land=ground();
+    this.land=ground();this.blank=false;this.world=world;
     this.batch=new T.Mesh(this.source,paint);
     this.batch.castShadow=this.batch.receiveShadow=true;
     world.add(this.land,this.batch,this.animated);
@@ -117,14 +117,23 @@ export class Planet {
   }
   fresh(asset){return pose(this.next++,asset)}
   duplicate(item){return pose(this.next++,item.asset,item.point,item.orientation)}
-  apply(items){
+  apply(items,blank=false){
+    if(blank!==this.blank){
+      this.world.remove(this.land);
+      this.land.geometry.dispose();this.land.material.dispose();
+      this.land=ground(blank);this.world.add(this.land);
+      this.blank=blank;
+    }
     this.items=items;
     if(this.batch.geometry!==this.source)this.batch.geometry.dispose();
     this.batch.geometry=items===this.starter?this.source:geometryFor(this.source,items);
     this.animated.clear();
     this.ends=[];
-    let end=0;
+    let end=0,vertex=0;
+    this.offsets=new Map();
     for(const item of items){
+      this.offsets.set(item.id,vertex);
+      vertex+=item.asset.vertices;
       end+=item.asset.count;
       this.ends.push(end);
       if(item.asset.node){
@@ -139,11 +148,48 @@ export class Planet {
   tick(t){
     for(const node of this.animated.children)node.userData.owner.asset.tick(node,t);
   }
-  commit(items){
-    this.history.push(this.items);
+  // Only the grabbed vertex range changes during a drag. Keep both the
+  // approved source buffers and history immutable until the pointer releases.
+  grab(item){
+    const g=this.batch.geometry;
+    if(g===this.source)this.batch.geometry=g.clone();
+    const offset=this.offsets.get(item.id);
+    const node=this.animated.children.find(child=>child.userData.owner===item);
+    if(item.shadows.length)this.land.reShade(this.items.flatMap(i=>i===item?[]:i.shadows));
+    const {position,normal}=this.batch.geometry.attributes,v=V();
+    let current=item;
+    return {
+      move:hit=>{
+        current=moveTo(current,hit);
+        const a=current.asset;
+        for(let j=0;j<a.vertices;j++){
+          v.fromBufferAttribute(this.source.attributes.position,a.vertex+j).applyMatrix4(current.matrix);
+          position.setXYZ(offset+j,v.x,v.y,v.z);
+          v.fromBufferAttribute(this.source.attributes.normal,a.vertex+j).applyQuaternion(current.orientation);
+          normal.setXYZ(offset+j,v.x,v.y,v.z);
+        }
+        for(const attr of [position,normal]){
+          attr.clearUpdateRanges();attr.addUpdateRange(offset*3,a.vertices*3);attr.needsUpdate=true;
+        }
+        this.batch.geometry.boundingSphere=null;
+        if(node){
+          a.node.updateMatrix();
+          current.matrix.clone().multiply(a.node.matrix).decompose(node.position,node.quaternion,node.scale);
+        }
+        return current;
+      },
+      drop:valid=>{
+        if(valid&&current!==item&&this.save(current))return current;
+        this.apply(this.items,this.blank);
+        return item;
+      }
+    };
+  }
+  commit(items,blank=this.blank){
+    this.history.push([this.items,this.blank]);
     if(this.history.length>80)this.history.shift();
     this.future.length=0;
-    this.apply(items);
+    this.apply(items,blank);
   }
   save(candidate){
     if(collision(candidate,this.items))return false;
@@ -155,10 +201,10 @@ export class Planet {
   }
   remove(item){this.commit(this.items.filter(i=>i.id!==item.id))}
   undo(){
-    if(this.history.length){this.future.push(this.items);this.apply(this.history.pop())}
+    if(this.history.length){this.future.push([this.items,this.blank]);this.apply(...this.history.pop())}
   }
   redo(){
-    if(this.future.length){this.history.push(this.items);this.apply(this.future.pop())}
+    if(this.future.length){this.history.push([this.items,this.blank]);this.apply(...this.future.pop())}
   }
   // Raycaster returns world points but interpolated normals in geometry space.
   terrainHit(ray){

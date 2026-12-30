@@ -54,7 +54,7 @@ const planet=new Planet(world);
 const edit=editor(planet,world,camera,canvas,()=>{changed=true;wake()},()=>{
   if(WALLPAPER)window.webkit.messageHandlers.finish.postMessage(null);
 });
-let press=null;
+let press=null,carrying=false;
 let zoom=1,targetZoom=1,radius=200,last=0,idleTimer,changed=true;
 const target=new T.Quaternion(),spin=new T.Quaternion(),identity=new T.Quaternion(),pointers=new Map();
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -86,7 +86,7 @@ if(WALLPAPER){
     },
     escape(){edit.cancel()},
     finish(){
-      edit.setEnabled(false);press=null;pointers.clear();movingPlanet=false;spin.identity();
+      edit.setEnabled(false);press=null;carrying=false;pointers.clear();movingPlanet=false;spin.identity();
       if(desktopView){
         position(desktopView.cx,desktopView.cy);
         targetZoom=zoom=desktopView.scale;
@@ -171,7 +171,7 @@ main.onpointerdown=e=>{
   movingPlanet=WALLPAPER&&!edit.enabled&&e.shiftKey;
   if(edit.enabled){
     press=pointers.size===1?{x:e.clientX,y:e.clientY}:null;
-    if(!press)edit.drag(true);
+    if(!press){edit.drop(false);carrying=false;edit.drag(true)}
     target.copy(world.quaternion);
   }
   spin.identity();previousTime=e.timeStamp;
@@ -181,8 +181,10 @@ main.onpointermove=e=>{
   if(!p){edit.hover(e.clientX,e.clientY);return}
   if(press){
     if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<5)return;
-    press=null;edit.drag(true);
+    carrying=edit.grab(press.x,press.y);
+    press=null;if(!carrying)edit.drag(true);
   }
+  if(carrying){edit.carry(e.clientX,e.clientY);return}
   const before=pointers.size===2?distance():0;
   const x=(e.clientX-p.x)/(radius*zoom),y=(e.clientY-p.y)/(radius*zoom);
   p.x=e.clientX;p.y=e.clientY;
@@ -199,6 +201,10 @@ main.onlostpointercapture=main.onpointerup=main.onpointercancel=e=>{
   if(!pointers.delete(e.pointerId))return;
   if(reduced||e.timeStamp-previousTime>70)spin.identity();
   if(!pointers.size){
+    if(carrying){
+      if(e.type==='pointerup')edit.carry(e.clientX,e.clientY);
+      edit.drop(e.type==='pointerup');carrying=false;
+    }
     edit.drag(false);
     if(press&&e.type==='pointerup'&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<5)
       edit.click(e.clientX,e.clientY);
@@ -207,7 +213,7 @@ main.onlostpointercapture=main.onpointerup=main.onpointercancel=e=>{
 };
 main.onpointerleave=()=>edit.leave();
 main.addEventListener('wheel',e=>{
-  e.preventDefault();zoomBy(Math.exp(-e.deltaY*(e.deltaMode ? .038 : e.ctrlKey ? .008 : .00105)));
+  e.preventDefault();if(carrying)return;zoomBy(Math.exp(-e.deltaY*(e.deltaMode ? .038 : e.ctrlKey ? .008 : .00105)));
 },{passive:false});
 $('#home').onclick=reset;
 function fullscreen(){

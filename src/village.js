@@ -29,7 +29,7 @@ export function village(m,claim){
   }
   function house(lon,lat,yaw,size,palette=red){
     const n=sphere(lon,lat),frame=surface(n,yaw,size,-.034);
-    m.start('Cottage',n,2.3*size);
+    m.start('Cottage',n,2.3*size,yaw);
     shade(n,3.56*size,.88);claim(n,size*2.57);
     m.group(frame,()=>{
       const wall=palette===red?0xffebbd:0xffd78c;

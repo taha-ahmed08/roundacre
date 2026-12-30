@@ -55,7 +55,7 @@ export const patches=[];
 export function shade(n,radius,strength=.6){
   patches.push({n,r2:radius*radius*.01,strength});
 }
-export function ground(){
+export function ground(blank=false){
   const rand=random(91), pos=[],colors=[],ids=[],params=[],grain=[],directions=[];
   // Six spherified faces share identical boundary positions.
   const count=78, c=new T.Color(),lightGrass=new T.Color(0xbedb52),darkGrass=new T.Color(0x55b951);
@@ -67,7 +67,7 @@ export function ground(){
       const a=Math.tan((u/count-.5)*Math.PI/2),b=Math.tan((v/count-.5)*Math.PI/2);
       const side=f<3?1:-1;
       const n=[V(side,a*side,b),V(b,side,a*side),V(a*side,b,side)][f%3].normalize();
-      const {x,y,z}=n,s=shore(n),h=height(n,s),d=trail(n);
+      const {x,y,z}=n,s=blank?5:shore(n),h=height(n,s),d=blank?2:trail(n);
       pos.push(x*h,y*h,z*h);directions.push(n);
       const tint=.51+.19*sin(9*x+3*z)*cos(12*y-5*x)+.15*cos(18*z+6*y)+.12*sin(18*x-13*y+9*z)+rand(-.065,.065);
 

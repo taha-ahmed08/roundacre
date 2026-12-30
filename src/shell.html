@@ -55,6 +55,15 @@ body.editing main{cursor:pointer}
 body.placing main{cursor:crosshair}
 body.editing main:active{cursor:grabbing}
 @media(max-width:640px){#tools{max-width:94vw}#tools .line{display:none}#workbench{bottom:2vh}#edit-world{padding:0 9px;font-size:12px}#edit-world svg{display:none}}
+#confirm-world{color:#faf2df;background:#111c32;border:1px solid #ffffff30;border-radius:20px;padding:24px;width:min(90vw,360px)}
+#confirm-world::backdrop{background:#030819a8}
+#confirm-world h2{font:23px Georgia;margin:0}
+#confirm-world p{font-size:14px;line-height:1.5;color:#c2c9dc;margin:14px 0 24px}
+#confirm-world form{display:flex;justify-content:flex-end;gap:10px}
+#confirm-world button{width:auto;padding:0 16px;border-radius:12px}
+#confirm-world #replace{background:#f4d296;color:#162034}
+#tools #world-menu{width:80px}
+body.holding main{cursor:grabbing}
 </style>
 </head>
 <body>
@@ -83,7 +92,7 @@ body.editing main:active{cursor:grabbing}
   <div id="hint" role="status"></div>
   <div id="tools">
     <select id="add" aria-label="Place an object"><option value="">+ Place</option></select>
-    <button id="move">Move</button>
+
     <button id="copy">Duplicate</button>
     <button id="left" title="Rotate left (Q)" aria-label="Rotate left" class="symbol">↶</button>
     <button id="right" title="Rotate right (R)" aria-label="Rotate right" class="symbol">↷</button>
@@ -92,10 +101,20 @@ body.editing main:active{cursor:grabbing}
     <span class="line"></span>
     <button id="undo" title="Undo (⌘Z)">Undo</button>
     <button id="redo" title="Redo (⇧⌘Z)">Redo</button>
-    <button id="restore" title="Restore the starter world (undoable)">Restore</button>
+    <select id="world-menu" aria-label="Manage world">
+      <option value="">World</option>
+      <option>Restore Starter World</option>
+      <option>Clear World</option>
+      <option>Randomize World</option>
+    </select>
     <button id="done">Done</button>
   </div>
 </aside>
+<dialog id="confirm-world" aria-labelledby="question">
+  <h2 id="question"></h2>
+  <p id="explain"></p>
+  <form method="dialog"><button value="cancel" autofocus>Cancel</button><button id="replace" value="yes">Confirm</button></form>
+</dialog>
 <script>/* APP */</script>
 </body>
 </html>

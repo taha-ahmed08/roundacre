@@ -1,3 +1,4 @@
+import {generate} from './generate.js';
 import * as T from 'three';
 import {moveTo,turnBy,geometryFor,collision} from './world.js';
 import {V,paint} from './models.js';
@@ -6,6 +7,8 @@ const $=id=>document.getElementById(id);
 const aqua=0x6effcd,red=0xff594f,gold=0xffda79;
 
 export function editor(planet,world,camera,canvas,redraw,finish){
+  const dialog=$('confirm-world');
+  let held=null,invalid=false;
   const ray=new T.Raycaster();
   const overlay=new T.Group();
   world.add(overlay);
@@ -33,21 +36,21 @@ export function editor(planet,world,camera,canvas,redraw,finish){
   function controls(){
     const current=draft||selected;
     $('add').hidden=!!draft;
-    for(const id of ['move','copy','remove']){
+    for(const id of ['copy','remove']){
       $(id).disabled=!selected;
       $(id).hidden=!!draft;
     }
     $('left').disabled=$('right').disabled=!current;
     $('undo').disabled=!planet.history.length;
     $('redo').disabled=!planet.future.length;
-    $('restore').disabled=planet.items===planet.starter;
+    $('world-menu').hidden=!!draft;
     $('cancel').hidden=!draft;
     const hint=$('hint');
     hint.dataset.tone=draft&&hovering?(problem?'bad':'good'):'';
     const name=current?.asset.name;
-    const text=message||(draft?
+    const text=held?name+' · '+(problem||'Release to place'):message||(draft?
       name+' · '+(!hovering?'Point at the planet to place':problem||'Click to place')+' · Drag to orbit':
-      selected?name+' selected · Drag to orbit':'Select an object or choose Place · Drag to orbit');
+      selected?name+' selected · Drag the object to move':'Drag objects to move · Drag empty space to orbit');
     if(hint.textContent!==text)hint.textContent=text;
   }
   function clearMesh(){
@@ -57,7 +60,9 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     const item=draft||selected;
     overlay.visible=!!item&&(!draft||hovering);
     if(!item){clearMesh();return}
-    if(!shape){
+    if(held){
+      if(!ring.parent)overlay.add(ring);
+    }else if(!shape){
       const base=planet.starter[item.asset.index];
       shape=new T.Mesh(geometryFor(planet.source,[base]),tint);
       shape.matrixAutoUpdate=false;
@@ -75,7 +80,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     }
     const color=!draft?gold:problem?red:aqua;
     ring.material.color.setHex(color);tint.color.setHex(color);
-    shape.matrix.copy(item.matrix);shape.matrixWorldNeedsUpdate=true;
+    if(shape){shape.matrix.copy(item.matrix);shape.matrixWorldNeedsUpdate=true;}
     if(ghost){
       ghost.matrix.copy(item.matrix);ghost.matrixWorldNeedsUpdate=true;
       // The ghost and tint share a surface, with the tint drawn last.
@@ -107,7 +112,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     controls();draw();
   }
   function project(){
-    if(!draft||!last||dragging)return;
+    if(!draft||!last||dragging||held)return;
     setRay(...last);
     const hit=planet.terrainHit(ray);
     hovering=!!hit;
@@ -115,7 +120,7 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     validate();
   }
   function hover(x,y){
-    if(!draft||dragging)return;
+    if(!draft||dragging||held)return;
     last=[x,y];project();redraw();
   }
   function click(x,y){
@@ -140,12 +145,52 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     action();
     select(planet.items.find(i=>i.id===id)||null);
   }
+  // Only start a transaction once the press has crossed the drag threshold.
+  function grab(x,y){
+    if(!enabled||draft)return false;
+    setRay(x,y);
+    const item=planet.pick(ray);
+    if(!item)return false;
+    const rect=canvas.getBoundingClientRect();
+    const anchor=world.localToWorld(item.point.clone()).project(camera);
+    held={transaction:planet.grab(item),dx:rect.left+(anchor.x+1)*rect.width/2-x,
+      dy:rect.top+(1-anchor.y)*rect.height/2-y};
+    selected=item;
+    begin(item);
+    document.body.classList.add('holding');
+    return true;
+  }
+  function carry(x,y){
+    if(!held)return;
+    setRay(x+held.dx,y+held.dy);
+    const hit=planet.terrainHit(ray);
+    invalid=!hit;
+    hovering=true;
+    if(hit){
+      draft=held.transaction.move(hit);
+      validate();
+    }else{
+      problem='Outside planet · Release to revert';controls();draw();
+    }
+    redraw();
+  }
+  function drop(commit){
+    if(!held)return;
+    const result=held.transaction.drop(commit&&!invalid&&!problem);
+    held=null;
+    document.body.classList.remove('holding');
+    select(result);
+  }
   function setEnabled(value){
+    drop(false);
+    if(dialog.open)dialog.close('cancel');
     enabled=value;dragging=false;
     document.body.classList.toggle('editing',value);
     ui.hidden=!value;select(null);
   }
   function cancel(){
+    if(dialog.open){dialog.close('cancel');return}
+    if(held){drop(false);return}
     if(draft){select(selected);return}
     setEnabled(false);finish();
   }
@@ -158,26 +203,44 @@ export function editor(planet,world,camera,canvas,redraw,finish){
     if(asset)begin(planet.fresh(asset));
   };
   $('copy').onclick=()=>begin(planet.duplicate(selected));
-  $('move').onclick=()=>begin(selected);
+
   $('left').onclick=()=>turn(1);
   $('right').onclick=()=>turn(-1);
   $('remove').onclick=()=>change(()=>planet.remove(selected));
   $('undo').onclick=()=>change(()=>planet.undo());
   $('redo').onclick=()=>change(()=>planet.redo());
-  $('restore').onclick=()=>change(()=>planet.commit(planet.starter));
+  $('world-menu').onchange=e=>{
+    const action=e.target.value;
+    e.target.selectedIndex=0;e.target.blur();
+    if(!action)return;
+    $('question').textContent=action+'?';
+    const blank=action==='Clear World',starter=action==='Restore Starter World';
+    $('explain').textContent=(blank?'Remove every object, path and pond to leave a grassy planet.':
+      starter?'Replace this layout with the original populated planet.':
+      'Replace this layout with a new village, animals and woodland.')+' You can undo this change.';
+    dialog.returnValue='cancel';
+    dialog.onclose=()=>{
+      if(dialog.returnValue!=='yes'||!enabled)return;
+      planet.commit(blank?[]:starter?planet.starter:generate(planet),blank);
+      select(null);
+    };
+    dialog.showModal();
+  };
   function key(e){
-    if(!enabled||e.target===$('add'))return false;
+    if(!enabled)return false;
+    if(dialog.open||e.target.tagName==='SELECT')return true;
+    if(held){if(e.key==='Escape')drop(false);return true}
     const k=e.key.toLowerCase();
     const id=(e.metaKey||e.ctrlKey)?
       (k==='z'?(e.shiftKey?'redo':'undo'):k==='y'?'redo':null):
-      ({q:'left',r:'right',m:'move',d:'copy',delete:'remove',backspace:'remove',escape:draft?'cancel':'done'})[k];
+      ({q:'left',r:'right',d:'copy',delete:'remove',backspace:'remove',escape:draft?'cancel':'done'})[k];
     if(!id)return false;
     if(!$(id).hidden)$(id).click();
     e.preventDefault();return true;
   }
-  return {setEnabled,click,key,hover,cancel,get enabled(){return enabled},
+  return {setEnabled,click,key,hover,cancel,grab,carry,drop,get enabled(){return enabled},
     drag(value){dragging=value;if(value&&draft){last=null;hovering=false;draw();controls();redraw()}},
-    leave(){if(draft){last=null;hovering=false;draw();controls();redraw()}},
+    leave(){if(draft&&!held){last=null;hovering=false;draw();controls();redraw()}},
     update(viewChanged){if(viewChanged){project();showRing()}},
   };
 }

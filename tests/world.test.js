@@ -109,3 +109,62 @@ test('animation and baked shadows follow the edited owner and restore exactly',(
     assert.equal(checksum(world.land.geometry),before);
   }
 });
+
+test('direct drag edits the original range, commits once and rolls back invalid releases',()=>{
+  const original=get('Hen');
+  world.apply([original,get('Cow')]);
+  const previous=world.items, count=world.history.length;
+  const drag=world.grab(original);
+  for(const n of [V(0,1),V(0,0,-1),V(0,-1)]){
+    face(n);
+    const hit=world.terrainHit(ray),current=drag.move(hit);
+    assert.equal(current.id,original.id);
+    assert.ok(current.up.distanceTo(hit.normal)<1e-6);
+    assert.equal(world.pick(ray).id,original.id);
+    assert.equal(world.history.length,count);
+  }
+  const moved=drag.drop(true);
+  assert.notEqual(moved,original);
+  assert.equal(world.items.length,2);
+  assert.equal(world.history.length,count+1);
+  const blocked=world.grab(moved);
+  face(get('Cow').up);
+  blocked.move(world.terrainHit(ray));
+  assert.equal(blocked.drop(true),moved);
+  const cancelled=world.grab(moved);
+  face(V(1));cancelled.move(world.terrainHit(ray));cancelled.drop(false);
+  assert.equal(world.history.length,count+1);
+  world.undo();assert.equal(world.items,previous);
+  world.apply(world.starter);
+  assert.equal(checksum(world.source),'ca8317a5aae1a44e4620b14606247aea628fc1f0267698e45a566ee603e07433');
+});
+
+test('clear, randomize and restore retain terrain and layout through undo/redo',async()=>{
+  const {generate}=await import('../src/generate.js');
+  const {shore}=await import('../src/terrain.js');
+  world.commit([],true);
+  assert.equal(world.items.length,0);
+  assert.equal(world.animated.children.length,0);
+  const land=world.land.geometry.attributes.land;
+  for(let i=0;i<land.count;i++)assert.ok(land.getX(i)>0&&land.getY(i)>0);
+  const generated=generate(world,42);
+  assert.ok(generated.length>500);
+  assert.ok(generated.some(i=>i.asset.name==='Cottage'));
+  assert.ok(generated.some(i=>i.asset.name==='Duck'));
+  assert.ok(generated[0].point.distanceTo(generate(world,99)[0].point)>.001);
+  const placed=[];
+  for(const item of generated){
+    const water=['Duck','Ripple','Lily pad'].includes(item.asset.name);
+    assert.equal(shore(item.up)<0,water);
+    assert.equal(collision(item,placed),null);
+    placed.push(item);
+  }
+  world.commit(generated,false);
+  world.commit(world.starter,false);
+  world.undo();assert.equal(world.items,generated);
+  world.undo();assert.ok(world.blank);assert.equal(world.items.length,0);
+  world.undo();assert.equal(world.items,world.starter);assert.ok(!world.blank);
+  world.redo();assert.ok(world.blank);
+  world.redo();assert.equal(world.items,generated);
+  world.redo();assert.equal(world.items,world.starter);
+});

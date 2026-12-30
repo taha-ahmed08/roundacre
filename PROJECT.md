@@ -50,7 +50,7 @@ Only the primary display is targeted. The app requests all Spaces, but full-scre
 
 Manual checks still include Finder icon dragging, Dock interactions, edit gestures, switching Spaces, sleep/wake and display changes. CPU, GPU and battery impact have not been benchmarked. Other macOS versions and Intel builds are unverified.
 
-## M2 spherical world editing
+## M2.1 spherical world editing
 
 ### User controls
 
@@ -59,14 +59,21 @@ Enter **Edit World…** from the macOS globe menu or **Edit world** in the brows
 | Intent | Action |
 | --- | --- |
 | Select | Click a visible object. Gold marks the selection. Click bare terrain to clear. |
-| Orbit safely | Drag anywhere on the scene, even across a selected object or during placement. Scroll to zoom. |
+| Orbit safely | Drag empty ground or the star field to orbit. During a pending duplication or new placement, dragging still orbits. Scroll to zoom. |
 | Place | Choose an existing type from **+ Place**. Point at the globe and click to confirm a green preview. Red identifies a conflicting footprint. |
-| Move or duplicate | Select the action or press **M** or **D**. The original stays in place until confirmation. |
+| Move | Drag a prop directly. Release on green to commit once. Red, off-globe drops, Escape and pointer cancellation restore its starting pose without adding history. |
+| Duplicate | Choose Duplicate or press **D**, then click a valid location. |
 | Turn | Use the curved arrows or **Q** / **R** for 15° steps around the object's up axis. |
 | Delete | Select an object and use **Delete** or Backspace. |
 | Undo or redo | Use the toolbar, **⌘Z** or **⇧⌘Z**. Ctrl shortcuts also work. |
-| Restore | Return to the original planet in one undoable step. Reset View affects the camera only. |
+| World | Choose Restore Starter World, Clear World or Randomize World. Each requires confirmation and creates one undo step. Reset View affects only the camera. |
 | Exit | Escape cancels a preview first. Done exits directly and discards any unconfirmed preview. |
+
+### Drag and world management
+
+A five CSS pixel threshold separates selection from movement. The press location determines which object to grab. The pointer keeps its initial offset from the surface anchor. During movement the editor updates the original vertex and normal ranges plus any animated attachment. A color ring and text show clearance. The original starter buffers remain immutable. Release commits the pose and recalculates contact shading.
+
+Clear World removes all scenery, paths and water, retaining the rolling grassy surface. Restore Starter World reinstates the approved populated scene exactly. **src/generate.js** creates a fresh layout on the original terrain and path network. It samples the sphere, positions cottages beside paths facing them, reserves water for aquatic details, and groups animals, trees and flowers. Randomization uses existing asset variations and footprint validation. Undo and redo retain the actual generated layout and terrain state.
 
 ### Scene model and constraints
 
@@ -80,7 +87,7 @@ Enter **Edit World…** from the macOS globe menu or **Edit world** in the brows
 
 Run `node --test tests/world.test.js` after `npm ci`. The tests compare approved M1 mesh buffers, check 264 latitude/longitude samples plus both poles and eight near-pole samples, reject far-side selections, and exercise editing, branching history, animation ownership and shade restoration. Rebuild the app before running the native check above.
 
-Browser checks covered selection, invalid and valid previews, placing, moving, rotation, duplication, deletion, orbiting during a pending move, undo, redo and restoration. The arm64 native check verified the editor opened, closed via its WebKit bridge, and returned to a rendered click-through desktop with controls hidden. Full interactive gesture testing was performed in the browser. The M1 platform limitations remain.
+M2.1 browser checks covered dragging a hen, a blocked drop onto a cow, single-step undo, background dragging, confirmation cancellation, blank terrain, randomization and starter restoration. Seven automated tests passed, including direct movement at both poles, rollback and world replacement history. The arm64 native check verified the editor opened, closed via its WebKit bridge, and returned to a rendered click-through desktop with controls hidden. Full interactive gesture testing was performed in the browser. The M1 platform limitations remain.
 
 ## Permanent Git workflow
 
@@ -94,6 +101,6 @@ Browser checks covered selection, invalid and valid previews, placing, moving, r
 | --- | --- | --- |
 | M0 | Approved | Browser prototype, visual design, and camera controls |
 | M1 | Approved (v0.2.0) | macOS wallpaper integration and view controls |
-| M2 | Awaiting approval | Spherical object editing and session history |
+| M2 / M2.1 | Awaiting approval | Spherical editing, direct dragging and world management |
 | M3 | Deferred | Inventory |
 | Later milestones | Unscheduled | Persistence and progression |
