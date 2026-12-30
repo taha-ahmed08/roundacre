@@ -1,7 +1,5 @@
 # RoundAcre 1.0.1 for Apple Silicon
 
-> **Private repository** — Sign in to GitHub with an account that has access to RoundAcre. GitHub may show a 404 for the guides, images and downloads if you’re signed out or lack access.
-
 RoundAcre v1.0.1 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
 
 ![A short tour of RoundAcre on macOS](docs/tour.gif)
@@ -35,3 +33,7 @@ A miniature farm planet for your desktop. Spin it, build a village or watch the 
 World edits now wait for disk confirmation before switching seasons or quitting. RoundAcre can recover the previous seasonal save automatically. Contextual hints explain placement, rotation and drawing.
 
 See [installation instructions](INSTALL.md) for setup and updates. Full-screen apps and Mission Control can temporarily obscure the wallpaper. The macOS wallpaper option requires a readable static desktop image. Each additional display uses an additional renderer.
+
+## Personal use
+
+You may install and use RoundAcre for personal, noncommercial use. Please share the official download link. Redistribution and commercial reuse require permission. See the [personal-use license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).

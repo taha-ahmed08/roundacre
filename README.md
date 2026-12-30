@@ -1,7 +1,5 @@
 # [RoundAcre](https://github.com/taha-ahmed08/roundacre)
 
-> **Private repository** — Sign in to GitHub with an account that has access to RoundAcre. GitHub may show a 404 for the guides, images and downloads if you’re signed out or lack access.
-
 RoundAcre is a miniature 3D farm planet available as a macOS live wallpaper and an offline browser prototype.
 
 ![RoundAcre walkthrough from the globe menu to editing a Summer world and switching to Winter](docs/tour.gif)
@@ -74,3 +72,7 @@ Choose **Edit World** on macOS or **Edit world** in the browser. Drag empty terr
 With Node.js and npm installed, run `npm ci` followed by `npm run build`. This regenerates `index.html`.
 
 Run `node --test tests/world.test.js` for the spherical editing tests. See [PROJECT.md](PROJECT.md) for the approved design, architecture, and roadmap.
+
+## Personal use
+
+You may install and use RoundAcre for personal, noncommercial use. Please share the official download link. Redistribution and commercial reuse require permission. See the [personal-use license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).

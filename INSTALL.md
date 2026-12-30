@@ -1,7 +1,5 @@
 # Install RoundAcre 1.0.1
 
-> **Private repository** — Sign in to GitHub with an account that has access to RoundAcre. GitHub may show a 404 for the guides, images and downloads if you’re signed out or lack access.
-
 Requires an Apple Silicon Mac running macOS 13 or newer. No server, account, network connection or developer tools are needed.
 
 ## How to Edit Your World
@@ -43,3 +41,7 @@ RoundAcre keeps one previous valid save per season and recovers it automatically
 Imported JSON files are limited to 16 MiB, 10,000 objects, 8,192 water samples, 20,000 structure samples after subdivision and two million model vertices. Existing local saves are exempt.
 
 To uninstall, disable Launch at Login, quit, then move the app to Trash. Saves remain available for reinstall.
+
+## Personal use
+
+You may install and use RoundAcre for personal, noncommercial use. Please share the official download link. Redistribution and commercial reuse require permission. See the [personal-use license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
