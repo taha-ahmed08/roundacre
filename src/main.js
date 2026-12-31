@@ -359,6 +359,7 @@ function resize(){
   changed=true;wake();
 }
 let localWeather,weatherState,weatherName;
+const shadowOrientation=new T.Quaternion();
 function frame(now){
   pending=0;
   if(paused||contextLost)return;
@@ -419,6 +420,12 @@ function frame(now){
   planet.tick(reduced?1:environmentTime,still||!p.animals||edit.enabled,now*.001);
   if(WALLPAPER)window.orbit.sample?.(now,planet.batch.geometry.attributes.position.version);
   edit.update(active);
+  // Smoke, weather and lighting colours do not move shadow casters.
+  // Keep updating through the last interpolated turn and every edit.
+  renderer.shadowMap.autoUpdate=active||animals&&!still||
+    !shadowOrientation.equals(world.quaternion)||
+    (!still&&p.environment&&planet.animated.children.some(node=>node.userData.owner.asset.name==='Windmill'));
+  shadowOrientation.copy(world.quaternion);
   renderer.render(scene,camera);changed=false;
 }
 function busy(){

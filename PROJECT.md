@@ -334,3 +334,20 @@ Apple M5 Pro, macOS 26.6.2, one physical display, default Summer, isolated stora
 | 4 | Profile animal vertex transforms and buffer updates in src/life.js. Disabling animals saved 1.7 CPU points in one comparison. Node Planet.tick averaged 0.91 ms active versus under 0.01 ms stopped over 900 ticks after 100 warmup at 30 Hz. | Modest | Medium | Medium |
 
 Keep existing occlusion and pause behavior. Investigate the 99 ms Low Power p95 against its 83 ms target before changing scheduling. Repeat with matched background load and sustained runs before accepting any optimization.
+
+## v1.1 P2 — seasonal memory, shadows and animation
+
+Reused P1 on the same Mac. Only the seeded grid, tint inputs, grain, indices and base path samples are shared. Editable geometry stays local. Fresh terrain skips duplicate sculpt and path resets when no overrides exist. Animal poses use affine position writes. The shadow map is reused only during settled frames without moving casters. Edits, rotation, moving animals and turning windmills keep live shadows. Display architecture, suspension and save formats are unchanged.
+
+- Ten Winter/Summer pairs in Node averaged 58.3 → 31.8 ms per switch. Native tree footprint after 10/20/30 pairs was 719/736/755 → 631/641/652 MiB. After rest it was 755 → 653 MiB. Growth remains and does not establish a leak.
+- P1 Summer tick mean/p95 was 0.908/0.986 → 0.059/0.195 ms. Across all four seasons the combined hash of terrain positions, colors, indices and animal batch positions sampled every 30 ticks over 300 ticks at 30 Hz matched the baseline.
+- With windmills removed and animals disabled, the same scene submitted 28 draws and 573,904 triangles while rotating, then required only 26 and 289,832 when stationary with smoke animating. Normal animated Summer remains 32 draws and 578,960 triangles. Dense editor p95 was 46 → 34 ms. Covered and paused runs both recorded zero frames.
+
+| P1 → P2 | CPU % | Tree MiB | Device GPU % | Process mW | p95 ms |
+|---|---|---|---|---|---|
+| Wallpaper |21.5 → 21.2|544 → 542|35.8 → 37.4|130 → 122|34 → 34|
+| Editor |20.9 → 21.5|547 → 546|24.5 → 24.5|68 → 74|34 → 34|
+| Eco bridge |11.3 → 13.9|548 → 546|15.1 → 14.8|61 → 57|99 → 84|
+| Simulated mirror |34.0 → 42.8|955 → 948|33.0 → 23.1|304 → 278|34 → 34|
+
+These short runs show mixed CPU and energy results, particularly higher simulated mirror CPU. No general battery improvement is established. Physical multi-display and Low Power testing remain outstanding. All 33 Node tests and the rebuilt arm64 app's isolated native check passed, including save recovery, click-through and suspension recovery. Pending approval.

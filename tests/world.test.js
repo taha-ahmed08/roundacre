@@ -640,3 +640,19 @@ test('oversized imports fail before reading or constructing geometry',async()=>{
     assert.equal(planet.history.length,0);
   }
 });
+
+test('seasonal meshes isolate water edits and restore the seeded path grid',async()=>{
+  const {ground}=await import('../src/terrain.js');
+  const first=ground(),second=ground(),blank=ground(true);
+  const before=checksum(second.geometry);
+  const trail=first.readPath();
+  first.restorePath(blank.readPath());
+  first.sculpt([sphere(0,0)]);
+  assert.notEqual(checksum(first.geometry),before);
+  assert.equal(checksum(second.geometry),before);
+  first.restorePath(null);
+  first.sculpt([]);
+  assert.deepEqual(first.readPath(),trail);
+  assert.equal(checksum(first.geometry),before);
+  assert.ok(blank.readPath().every(x=>x===2));
+});

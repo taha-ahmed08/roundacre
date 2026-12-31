@@ -117,14 +117,18 @@ export function life(planet,clearance){
       frame.makeRotationFromQuaternion(rotation).setPosition(n.multiplyScalar(radius+lift));
       const graze=!stop&&['graze','peck'].includes(style)?Math.max(0,Math.sin(t))**4*(1-walk):0;
       const flap=flying&&!stop?Math.sin(t*5)*(style==='fly'?dist:.46):0;
+      // Affine pose, with no perspective divide or temporary vertex objects.
+      const e=frame.elements,out=position.array;
+      const legs=!flying&&style!=='swim';
       for(let j=0;j<local.length;j+=3){
-        v.fromArray(local,j);
-        const {x,y,z}=v;
-        v.y+=.014*y*breath;
-        if(y>.35&&z>.3)v.y-=graze*Math.min(.24,(z-.3)*.36);
-        if(y<.4&&!flying&&style!=='swim')v.z+=walk*beat*Math.sign(x*z)*(.4-y)*.32;
-        if(flap&&Math.abs(x)>.18)v.y+=(Math.abs(x)-.18)*flap;
-        v.applyMatrix4(frame).toArray(position.array,offset*3+j);
+        const x=local[j],y=local[j+1],z=local[j+2],k=offset*3+j;
+        let h=y+.014*y*breath,depth=z;
+        if(graze&&y>.35&&z>.3)h-=graze*Math.min(.24,(z-.3)*.36);
+        if(walk&&legs&&y<.4)depth+=walk*beat*Math.sign(x*z)*(.4-y)*.32;
+        if(flap&&Math.abs(x)>.18)h+=(Math.abs(x)-.18)*flap;
+        out[k]=e[0]*x+e[4]*h+e[8]*depth+e[12];
+        out[k+1]=e[1]*x+e[5]*h+e[9]*depth+e[13];
+        out[k+2]=e[2]*x+e[6]*h+e[10]*depth+e[14];
       }
       position.addUpdateRange(offset*3,local.length);
     }
