@@ -1,10 +1,14 @@
-# RoundAcre 1.0.2 for Apple Silicon
+# RoundAcre 1.1.0 for Apple Silicon
 
-RoundAcre v1.0.2 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
+RoundAcre v1.1.0 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
 
 ## What’s new
 
-The redesigned **World** menu brings all four seasons and three world actions into one compact panel. Pick a season directly from its planet thumbnail. The panel adapts to smaller screens and respects Reduce Motion. Your existing worlds and settings carry over.
+In **Settings → Performance → Wallpaper**, leave **Automatic** on for adaptive rendering, or choose **High Quality**, **Balanced** or **Battery Saver**. Editing keeps full quality. Use **Pause Animation** for a still wallpaper.
+
+Automatic adapts to battery power, Low Power Mode and thermal pressure. This update also reduces seasonal memory use and avoids unnecessary shadow and animation work. Existing worlds and settings carry over.
+
+Short single-display tests measured 502 MiB for Balanced versus 550 MiB for High Quality, with lower estimated process power but inconsistent CPU savings. Battery Saver used 10% CPU in the final sample, missing the under-5% goal. Two detected displays passed functional checks. Physical battery drain, hot-plug and multi-display performance remain unverified.
 
 ![A short tour of RoundAcre on macOS](docs/tour.gif)
 

@@ -1,10 +1,11 @@
 import AppKit
+import IOKit.ps
 import ServiceManagement
 import WebKit
 
 final class OrbitWindow: NSWindow {
     var editing = false
-    var powerState: (Bool,Bool)?
+    var powerState: (Bool,Bool,Bool,Int)?
     override var canBecomeKey: Bool { editing }
     override var canBecomeMain: Bool { editing }
 }
@@ -192,6 +193,12 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             return event
         }
         let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(power), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        if let source = IOPSNotificationCreateRunLoopSource({ _ in
+            (NSApp.delegate as? Host)?.power()
+        }, nil)?.takeRetainedValue() {
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        }
         nc.addObserver(self, selector: #selector(resize), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         nc.addObserver(self, selector: #selector(power), name: .NSProcessInfoPowerStateDidChange, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(resize),
@@ -370,20 +377,23 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
         power()
     }
-    var lastPower: (Bool, Bool)?
+    var lastPower: (Bool,Bool,Bool,Int)?
     @objc func power() {
         guard ready else { return }
         let stop = !profiling && (asleep || locked || !window.isVisible || !window.isOnActiveSpace || !window.occlusionState.contains(.visible))
         let eco = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
+        let battery = IOPSGetProvidingPowerSourceType(info).takeUnretainedValue() as String == kIOPSBatteryPowerValue
+        let pressure = ProcessInfo.processInfo.thermalState.rawValue
         for (id,w) in mirrors where pendingRecords[id] == nil {
             let suspended = !profiling && (asleep || locked || !w.isOnActiveSpace || !w.occlusionState.contains(.visible))
-            if let state = w.powerState, state == (suspended,eco) { continue }
-            w.powerState = (suspended,eco)
-            (w.contentView as? WKWebView)?.evaluateJavaScript("orbit.power(\(suspended),\(eco))")
+            if let state = w.powerState, state == (suspended,eco,battery,pressure) { continue }
+            w.powerState = (suspended,eco,battery,pressure)
+            (w.contentView as? WKWebView)?.evaluateJavaScript("orbit.power(\(suspended),\(eco),\(battery),\(pressure))")
         }
-        if let previous = lastPower, previous == (stop, eco) { return }
-        lastPower = (stop, eco)
-        web.evaluateJavaScript("orbit.power(\(stop),\(eco))")
+        if let previous = lastPower, previous == (stop,eco,battery,pressure) { return }
+        lastPower = (stop,eco,battery,pressure)
+        web.evaluateJavaScript("orbit.power(\(stop),\(eco),\(battery),\(pressure))")
     }
     @objc func quit() { NSApp.terminate(nil) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -470,7 +480,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
           mode.value='Z';mode.dispatchEvent(new Event('change'));
           document.querySelector('#settings').click();
           const set = (id,value)=>{const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input'))};
-          set('lighting','Night');set('weather','Rain');set('background','Gradient');
+          set('quality','Battery Saver');set('lighting','Night');set('weather','Rain');set('background','Gradient');
           orbit.flush();
         })()
         """) { _,error in
@@ -546,13 +556,15 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             (()=>{const c=document.querySelector('#planet'), gl=c.getContext('webgl2');
             if(document.querySelector('#rotation').value!=='Z')return null;
             document.querySelector('#settings').click();
-            if(document.querySelectorAll('#prefs details').length!==7 ||
+            if(document.querySelectorAll('#prefs details').length!==8 ||
+               document.querySelector('#quality').value!=='Battery Saver' ||
                document.querySelector('#rotation').closest('details').querySelector('summary').textContent!=='Rotation' ||
                document.querySelector('#space').children.length!==0 ||
                document.querySelector('#lighting').value!=='Night' ||
                !orbit.weather ||
                document.querySelector('#background').value!=='Gradient')return null;
             document.querySelector('#defaults').click();
+            if(document.querySelector('#quality').value!=='Automatic')return null;
             const has = selector=>!!document.querySelector('#space '+selector);
             if(!has('.meteor')||!has('.glint')||has('.satellite')||has('.nebula'))return null;
             for(const id of ['planets','nebula','shooting','twinkle'])document.getElementById(id).click();

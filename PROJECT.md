@@ -298,3 +298,116 @@ One compact panel above the toolbar replaces both nested menus. Four static WebP
 All 32 Node tests passed. Chrome checks covered 320, 390 and 1200 px widths, seasonal selection, dismissal and all three confirmations with undo. The ad-hoc signed arm64 build passed the isolated native check on one display, including seasonal recovery, click-through and sleep recovery. The installed app launched from Applications and the save directory matched the pre-install backup. Build and Settings are unchanged.
 
 The v1.0.2 release includes the Apple Silicon DMG and ZIP, SHA256SUMS, installation guide and release notes. The illustrated guides and walkthrough show the new panel. Distribution remains ad-hoc signed and unnotarized.
+
+## v1.1 performance audit — v1.0.2 baseline, no runtime changes
+
+Apple M5 Pro, macOS 26.6.2, one physical display, default Summer, isolated storage. One short sample per condition. Compare trends only. The first four rows use installed release 2bfa2a6. Remaining rows use a separate temporary instrumented native copy. Editor samples are idle with the toolbar visible.
+
+| Mode | CPU % one core | Tree MiB | Device GPU % | Process mW | Frames / 5 s | p95 gap ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Visible wallpaper |21.5|544|35.8|130.1|157|34|
+| Editor |20.9|547|24.5|67.8|158|34|
+| Low Power pacing |11.3|548|15.1|61.4|63|99|
+| Two WebViews, simulated |34.0|955|33.0|304.4|157 primary|34|
+| Visible control |18.1|546|33.6|140.8|158|34|
+| Fully covered |0.2|422|27.2|0.5|0|—|
+| Animals off |16.4|553|32.8|128.9|157|34|
+| Paused |0.1|439|30.0|0.2|0|—|
+| Dense wallpaper |18.4|593|33.6|102.1|157|34|
+| Dense editor |20.2|596|26.2|85.5|158|46|
+
+### Reproduction and limits
+
+- Run `/Applications/RoundAcre.app/Contents/MacOS/RoundAcre --profile` from Terminal. See `macos/main.swift` profile and power. After 1.5 s warmup, collect five seconds of primary renderer timestamps per BEGIN/END pair. These are frame callbacks, not presentation timestamps. The release profiler bypasses occlusion, requests 12 fps through the power bridge and offsets a second wallpaper WebView on the same screen. Physical Low Power Mode, multiple monitors and battery discharge still need hardware validation.
+- Record WebKit PIDs before launch. At each BEGIN sum host and newly appearing com.apple.WebKit.* processes (four processes total, five with mirror). Sample proc_pid_rusage v6 before and after eight half-second IORegistry AGXAccelerator Device Utilization samples. Convert user plus system Mach ticks by mach_timebase_info, divide delta by elapsed time for CPU, sum final ri_phys_footprint and divide delta ri_energy_nj by elapsed seconds and 1e6 for mW. PID differencing estimates attribution. Avoid launching other WebKit apps. GPU figures are device-wide, including other windows. WebGL timer queries were unavailable. No per-app GPU or battery claim.
+- For supplemental runs, use a disposable native copy with the same timing. Enable the production occlusion gate for an opaque full-screen window one level above the wallpaper and verify visible=false. Uncover, disable animals, then pause. Restore defaults for density. Append two copies of each starter Grass, Pebble, Flower, Shrub, Rock and Pine with unique IDs, rotating positions and orientations around Y by 0.18 and 0.36 radians. Import into temporary Summer, then enter the editor. This synthetic 6,340-object stress case allows overlaps.
+- Count per-render work separately with Three.js renderer.info.autoReset disabled and info.reset() immediately before render. At 2,212 objects the primary view submits 32 draws and 578,960 triangles including shadows across all four release modes. Dense submits 32 draws and 1,119,936 triangles. Color pass alone measures 28 draws and 292,360 or 562,848 triangles. Mirror counts describe only the primary view. No frames during pause or full cover.
+- After dense editing, repeat Winter then Summer via Planet.configure ten times per block, three blocks. Footprint reached 719, 736 and 755 MiB and remained 755 after another sample. Renderer counters returned to 28 geometries and one texture each time. This warrants a longer allocation trace. Allocator retention and delayed collection remain possible. No confirmed leak or repeated hidden rendering.
+
+### Original optimization candidates
+
+| Rank | Evidence and next experiment | Impact | Effort | Regression risk |
+|---|---|---|---|---|
+| 1 | Mirror added 411 MiB and 174.3 mW. Measure per-screen visibility and duplicate WebKit resources before trying shared rendering for identical views. Preserve independent framing. | High on multiple displays | High | High |
+| 2 | Trace seasonal allocation growth and retained references before changing lifetimes. In src/world.js the catalog and Summer batch hold 6.93 and 6.82 MiB of attribute and index arrays, terrain another 2.13 MiB. These alone cannot explain total footprint. | Potentially high | Medium | Low for diagnosis |
+| 3 | Profile the 2048² shadow pass and cache only when light, camera-dependent inputs and all casters are unchanged. Dense editor p95 reached 46 ms. Verify image parity during movement. | Medium | Medium | Medium |
+| 4 | Profile animal vertex transforms and buffer updates in src/life.js. Disabling animals saved 1.7 CPU points in one comparison. Node Planet.tick averaged 0.91 ms active versus under 0.01 ms stopped over 900 ticks after 100 warmup at 30 Hz. | Modest | Medium | Medium |
+
+Keep existing occlusion and pause behavior. Investigate the 99 ms Low Power p95 against its 83 ms target before changing scheduling. Repeat with matched background load and sustained runs before accepting any optimization.
+
+## v1.1 P2 — seasonal memory, shadows and animation
+
+Reused P1 on the same Mac. Only the seeded grid, tint inputs, grain, indices and base path samples are shared. Editable geometry stays local. Fresh terrain skips duplicate sculpt and path resets when no overrides exist. Animal poses use affine position writes. The shadow map is reused only during settled frames without moving casters. Edits, rotation, moving animals and turning windmills keep live shadows. Display architecture, suspension and save formats are unchanged.
+
+- Ten Winter/Summer pairs in Node averaged 58.3 → 31.8 ms per switch. Native tree footprint after 10/20/30 pairs was 719/736/755 → 631/641/652 MiB. After rest it was 755 → 653 MiB. Growth remains and does not establish a leak.
+- P1 Summer tick mean/p95 was 0.908/0.986 → 0.059/0.195 ms. Across all four seasons the combined hash of terrain positions, colors, indices and animal batch positions sampled every 30 ticks over 300 ticks at 30 Hz matched the baseline.
+- With windmills removed and animals disabled, the same scene submitted 28 draws and 573,904 triangles while rotating, then required only 26 and 289,832 when stationary with smoke animating. Normal animated Summer remains 32 draws and 578,960 triangles. Dense editor p95 was 46 → 34 ms. Covered and paused runs both recorded zero frames.
+
+| P1 → P2 | CPU % | Tree MiB | Device GPU % | Process mW | p95 ms |
+|---|---|---|---|---|---|
+| Wallpaper |21.5 → 21.2|544 → 542|35.8 → 37.4|130 → 122|34 → 34|
+| Editor |20.9 → 21.5|547 → 546|24.5 → 24.5|68 → 74|34 → 34|
+| Eco bridge |11.3 → 13.9|548 → 546|15.1 → 14.8|61 → 57|99 → 84|
+| Simulated mirror |34.0 → 42.8|955 → 948|33.0 → 23.1|304 → 278|34 → 34|
+
+These short runs show mixed CPU and energy results, particularly higher simulated mirror CPU. No general battery improvement is established. Physical multi-display and Low Power testing remain outstanding. All 33 Node tests and the rebuilt arm64 app's isolated native check passed, including save recovery, click-through and suspension recovery. Pending approval.
+
+## v1.1 P3 — adaptive wallpaper rendering, approved
+
+Native idle wallpaper targets 20 fps, or 10 under Low Power pacing. Auto-rotation and active precipitation retain 30/12 fps. Animation clocks still use elapsed time. Editor and browser pacing are unchanged and direct input bypasses idle deadlines. The planet backing ratio caps at 1.8 for wallpaper radii up to 210 points and 1.6 under Low Power. Larger normal views and the editor retain the original ratio. Stars, menus, lighting, shadows and geometry are unchanged.
+
+Each WebView retains its own WebGL buffers to support independent framing and suspension. At 1512 × 982 the default planet buffer width fell from 1562 to 1405 pixels, or 1249 under Low Power. This reduces pixel count by 19% or 36%. Browser crop comparisons showed slightly softer fine edges under magnification. No renderer sharing or save changes.
+
+P1 procedure repeated against P2 on the same Mac. Short runs include unrelated GPU activity.
+
+| Mode | CPU % | Tree MiB | Device GPU % | Process mW | p95 ms |
+|---|---|---|---|---|---|
+| Wallpaper |21.2 → 17.1|542 → 517|37.4 → 32.9|122 → 96|34 → 51|
+| Editor |21.5 → 20.9|546 → 553|24.5 → 24.1|74 → 78|34 → 34|
+| Eco bridge |13.9 → 11.5|546 → 519|14.8 → 14.8|57 → 50|84 → 101|
+| Simulated mirror |42.8 → 32.9|948 → 875|23.1 → 27.4|278 → 238|34 → 51|
+
+Longer idle intervals reflect the lower targets. No editor energy or mirror GPU improvement claimed. All 34 Node tests and the rebuilt native check passed, including active rotation with animal updates, pause and hidden-window recovery. Physical multi-display, system Low Power and sustained battery validation remain outstanding.
+
+## v1.1 P4 — Performance settings, approved
+
+Settings → Performance → Wallpaper persists a global mode. Automatic defaults to P3 adaptive 20 fps (30 during rotation or precipitation) on AC, 15 on battery or fair thermal pressure, and 10 in Low Power Mode or serious/critical heat. Native power-source and thermal notifications update all displays. Manual choices override those hints. Editing restores full resolution and shadows, with active input bypassing the idle deadline. No menu bar or world format changes.
+
+P1 native measurement procedure, default Summer, one display, five seconds per mode. Select each option in order and return to wallpaper before sampling. CPU and energy cover the host and new WebKit processes. These are short process measurements, not battery drain.
+
+| Mode | Target fps | Ratio cap | Shadow side | CPU % | MiB | mW | p95 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Automatic, AC |20|1.8 small|2048|17.6|516|89|51|
+| High Quality |30|native|2048|23.8|550|165|34|
+| Balanced |30|1.8|1536|22.7|514|134|34|
+| Battery Saver |10|1.25|1024|8.8|459|54|101|
+| Automatic, simulated battery |15|1.6|1536|13.9|500|103|68|
+| Automatic, simulated serious heat |10|1.25|1024|9.2|460|49|101|
+
+Economy modes throttle space effects and use elapsed animation time. Battery Saver missed the under-5% CPU goal. A direct timer trial used 9.5–10.0% and was reverted. Physical unplugging, thermal transitions and sustained power use remain unverified. All 35 Node tests and the rebuilt native check passed, including mode reload, defaults, editor rendering, pause and background recovery.
+
+### P5 — final efficiency pass
+
+Balanced uses the existing 1.6 pixel ratio cap and 20 FPS for small, still views (radius ≤210 CSS pixels). Rotation, local weather and larger views retain 30 FPS. Editor and animation clocks are unchanged.
+
+P1 native Summer single-display sampler, short process-tree samples (CPU %, MiB, estimated mW, p95 frame interval ms)
+
+| Mode | CPU | Memory | Power | p95 |
+|---|---:|---:|---:|---:|
+| High Quality |13.9|550|252|34|
+| Balanced, two runs |19.9–22.3|502|102–118|51–67|
+| Battery Saver |10.0|461|47|101|
+
+P4 Balanced measured 22.7%, 514 MiB and 134 mW. Memory and estimated power fell, but CPU varied and did not beat High Quality in this run. Short samples cannot predict battery life. Saver missed 5%. Disabling twinkle still cost 8.2%, forced compositing increased power and a timer experiment gave 9.8%. None retained. Existing demand rendering reached 0.1% CPU with animation disabled. A stationary camera alone still needs animated frames.
+
+Spring skips 1,783 redundant foliage color copies (993,336 bytes saved). All four seasonal color hashes matched. All 35 tests and native check passed including pause, click-through and suspension recovery.
+
+## v1.1.0 release candidate — build 110, awaiting release approval
+
+P1–P5 approved. No further rendering changes. The P1–P5 memory figures are process-tree MiB (bytes divided by 1,048,576), including WebKit. Earlier summaries labelled these MB in error. The Spring allocation saving is 0.95 MiB.
+
+Automatic is the fallback for old or missing preferences. P4 measured 17.6% CPU, 516 MiB and 89 mW at 20 FPS on AC. See P5 for final manual modes. Balanced lowered estimated power and memory but did not consistently beat High Quality CPU. Battery Saver measured 10% against a goal below 5%. Fully static scenes reached 0.1% CPU. A stationary camera still permits live animation. Background-only effects can run without drawing the planet and automatic lighting can wake every 30 seconds.
+
+All 35 regression tests and the native check passed. Coverage includes adaptive budgets, mode persistence and reset, seasonal saves, editing, import, write failure recovery, stable paused frame count, hidden and sleep recovery and click-through. Two detected screens passed framing, selection and season sync. Physical hot-plug, primary changes, sustained multi-display performance, unplugging, system Low Power and thermal transitions, battery drain and clean-machine installation remain unverified.
+
+Reinstalled and launched the signed Apple Silicon build from Applications. All 13 saved JSON files matched their pre-install SHA-256 hashes after launch. DMG verification, ZIP integrity and both SHA-256 checks passed. Ad-hoc signed, unnotarized. No tag or publication yet.

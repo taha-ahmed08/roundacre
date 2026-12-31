@@ -55,26 +55,24 @@ export const patches=[];
 export function shade(n,radius,strength=.6){
   patches.push({n,r2:radius*radius*.01,strength});
 }
-export function ground(blank=false,theme={}){
-  const rand=random(91), pos=[],colors=[],ids=[],params=[],grain=[],directions=[];
+// The seeded grid is shared. Only mutable terrain buffers belong to a season.
+let grid;
+function createGrid(){
+  const rand=random(91),ids=[],grain=[],directions=[],tints=[];
   // Six spherified faces share identical boundary positions.
-  const count=78, c=new T.Color(),lightGrass=new T.Color(theme.grass?.[1]??0xbedb52),darkGrass=new T.Color(theme.grass?.[0]??0x55b951);
+  const count=78;
   for(let f=0;f<6;f++){
     for(let j=0;j<=count;j++)for(let i=0;i<=count;i++){
-      const id=pos.length/3;
+      const id=directions.length;
       let u=i,v=j;
       if(i&&j&&i<count&&j<count){u+=rand(-.29,.29);v+=rand(-.29,.29)}
       const a=Math.tan((u/count-.5)*Math.PI/2),b=Math.tan((v/count-.5)*Math.PI/2);
       const side=f<3?1:-1;
       const n=[V(side,a*side,b),V(b,side,a*side),V(a*side,b,side)][f%3].normalize();
-      const {x,y,z}=n,s=blank?5:shore(n),h=height(n,s),d=blank?2:trail(n);
-      pos.push(x*h,y*h,z*h);directions.push(n);
-      const tint=.51+.19*sin(9*x+3*z)*cos(12*y-5*x)+.15*cos(18*z+6*y)+.12*sin(18*x-13*y+9*z)+rand(-.065,.065);
-
-      c.copy(darkGrass).lerp(lightGrass,tint);
-      colors.push(c.r,c.g,c.b);
+      const {x,y,z}=n;
+      directions.push(n);
+      tints.push(.51+.19*sin(9*x+3*z)*cos(12*y-5*x)+.15*cos(18*z+6*y)+.12*sin(18*x-13*y+9*z)+rand(-.065,.065));
       grain.push(rand(.955,1.045));
-      params.push(d,s,1);
       if(i<count&&j<count){
         const k=id+count+1;
         if(rand()>.5)ids.push(id,id+1,k,k,id+1,k+1);
@@ -82,9 +80,24 @@ export function ground(blank=false,theme={}){
       }
     }
   }
+  return {directions,tints,grain,index:new Uint16Array(ids),paths:Float32Array.from(directions,trail)};
+}
+export function ground(blank=false,theme={}){
+  const {directions,tints,grain,index,paths}=grid??=createGrid();
+  const light=new T.Color(theme.grass?.[1]??0xbedb52),dark=new T.Color(theme.grass?.[0]??0x55b951),c=new T.Color();
   const geo=new T.BufferGeometry();
-  for(const [name,data] of Object.entries({position:pos,color:colors,land:params}))geo.setAttribute(name,new T.Float32BufferAttribute(data,3));
-  geo.setIndex(ids);geo.computeVertexNormals();
+  const attribute=()=>new T.BufferAttribute(new Float32Array(directions.length*3),3);
+  const pos=attribute(),colors=attribute(),params=attribute();
+  const basePath=blank?new Float32Array(paths.length).fill(2):paths;
+  directions.forEach((n,i)=>{
+    const bank=blank?5:shore(n),h=height(n,bank);
+    pos.setXYZ(i,n.x*h,n.y*h,n.z*h);
+    c.copy(dark).lerp(light,tints[i]);
+    colors.setXYZ(i,c.r,c.g,c.b);
+    params.setXYZ(i,basePath[i],bank,1);
+  });
+  geo.setAttribute('position',pos).setAttribute('color',colors).setAttribute('land',params);
+  geo.setIndex(new T.BufferAttribute(index,1));geo.computeVertexNormals();
   const mat=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
   mat.customProgramCacheKey=()=>theme.ice?'ice':'pond';
   mat.onBeforeCompile=shader=>{
@@ -124,7 +137,6 @@ export function ground(blank=false,theme={}){
   };
   const mesh=new T.Mesh(geo,mat);
   mesh.receiveShadow=mesh.castShadow=true;
-  const basePath=Float32Array.from(directions,(_,i)=>geo.attributes.land.getX(i));
   mesh.readPath=()=>Float32Array.from(directions,(_,i)=>geo.attributes.land.getX(i));
   mesh.restorePath=values=>{
     const {land}=geo.attributes;

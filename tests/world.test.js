@@ -640,3 +640,45 @@ test('oversized imports fail before reading or constructing geometry',async()=>{
     assert.equal(planet.history.length,0);
   }
 });
+
+test('seasonal meshes isolate water edits and restore the seeded path grid',async()=>{
+  const {ground}=await import('../src/terrain.js');
+  const first=ground(),second=ground(),blank=ground(true);
+  const before=checksum(second.geometry);
+  const trail=first.readPath();
+  first.restorePath(blank.readPath());
+  first.sculpt([sphere(0,0)]);
+  assert.notEqual(checksum(first.geometry),before);
+  assert.equal(checksum(second.geometry),before);
+  first.restorePath(null);
+  first.sculpt([]);
+  assert.deepEqual(first.readPath(),trail);
+  assert.equal(checksum(first.geometry),before);
+  assert.ok(blank.readPath().every(x=>x===2));
+});
+
+test('automatic wallpaper budgets follow power, motion and thermal pressure',async()=>{
+  const {budget}=await import('../src/pacing.js');
+  const auto=(eco,battery,thermal,radius=180,motion=false)=>budget('Automatic',eco,battery,thermal,radius,motion);
+  assert.equal(auto(false,false,0).fps,20);
+  assert.equal(auto(false,false,0,180,true).fps,30);
+  assert.equal(auto(false,false,0,300).ratio,Infinity);
+  assert.equal(auto(false,true,0).fps,15);
+  assert.equal(auto(false,false,1).fps,15);
+  assert.equal(auto(true,false,0).fps,10);
+  assert.equal(auto(false,true,2).fps,10);
+  assert.equal(auto(false,false,3).shadow,1024);
+});
+
+test('performance choices persist and override Automatic safely',async()=>{
+  const {budget,modes}=await import('../src/pacing.js');
+  assert.equal(readSettings({},assert.fail).quality,'Automatic');
+  assert.equal(readSettings({quality:'invalid'},()=>{}).quality,'Automatic');
+  for(const mode of modes)assert.equal(readSettings({quality:mode},assert.fail).quality,mode);
+  assert.equal(budget('High Quality',true,true,3).shadow,2048);
+  assert.equal(budget('Balanced',true,true,3).fps,30);
+  assert.equal(budget('Balanced',false,false,0,180,false).fps,20);
+  assert.equal(budget('Balanced',false,false,0,180,true).fps,30);
+  assert.equal(budget('Balanced',false,false,0,300,false).fps,30);
+  assert.equal(budget('Battery Saver',false,false,0).fps,10);
+});

@@ -195,8 +195,8 @@ export class Planet {
       this.land=ground(blank,this.theme);this.world.add(this.land);
       this.blank=blank;
     }
-    if(rebuild||terrain.ponds!==this.terrain?.ponds)this.land.sculpt(terrain.ponds);
-    if(rebuild||terrain.path!==this.terrain?.path)this.land.restorePath(terrain.path);
+    if(rebuild?terrain.ponds.length:terrain.ponds!==this.terrain?.ponds)this.land.sculpt(terrain.ponds);
+    if(rebuild?terrain.path:terrain.path!==this.terrain?.path)this.land.restorePath(terrain.path);
     this.terrain=terrain;
     this.items=items;
     if(this.batch.geometry!==this.source)this.batch.geometry.dispose();
