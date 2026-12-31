@@ -13,6 +13,7 @@ export const seasons={
 
 function foliage(a,source,theme){
   if(!theme.canopy||!['Tree','Pine','Apple tree','Cherry tree','Grass','Shrub','Reeds','Flower','Lily pad'].includes(a.name))return a;
+  if(theme===seasons.Spring&&!['Cherry tree','Tree','Apple tree'].includes(a.name))return a;
   const colors=source.attributes.color.array.slice(3*a.vertex,3*(a.vertex+a.vertices));
   const c=new T.Color(),tint=new T.Color();
   for(let i=0;i<colors.length;i+=3){
@@ -20,7 +21,6 @@ function foliage(a,source,theme){
     const green=c.g>c.r*.84&&c.g>c.b;
     if(!green&&a.name!=='Cherry tree'&&!theme.ice)continue;
     if(!green&&c.g<.19&&c.b<.1&&c.r<.45)continue; // timber
-    if(theme===seasons.Spring&&!['Cherry tree','Tree','Apple tree'].includes(a.name))continue;
     const light=Math.min(1,c.g+.3*c.r);
     const k=theme.ice?(light>.41?2:light>.21?1:0):a.index%3;
     tint.setHex(theme.canopy[k]).multiplyScalar(.67+.39*light);

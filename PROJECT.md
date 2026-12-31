@@ -385,3 +385,19 @@ P1 native measurement procedure, default Summer, one display, five seconds per m
 | Automatic, simulated serious heat |10|1.25|1024|9.2|460|49|101|
 
 Economy modes throttle space effects and use elapsed animation time. Battery Saver missed the under-5% CPU goal. A direct timer trial used 9.5–10.0% and was reverted. Physical unplugging, thermal transitions and sustained power use remain unverified. All 35 Node tests and the rebuilt native check passed, including mode reload, defaults, editor rendering, pause and background recovery.
+
+### P5 — final efficiency pass
+
+Balanced uses the existing 1.6 pixel ratio cap and 20 FPS for small, still views (radius ≤210 CSS pixels). Rotation, local weather and larger views retain 30 FPS. Editor and animation clocks are unchanged.
+
+P1 native Summer single-display sampler, short process-tree samples (CPU %, MiB, estimated mW, p95 frame interval ms)
+
+| Mode | CPU | Memory | Power | p95 |
+|---|---:|---:|---:|---:|
+| High Quality |13.9|550|252|34|
+| Balanced, two runs |19.9–22.3|502|102–118|51–67|
+| Battery Saver |10.0|461|47|101|
+
+P4 Balanced measured 22.7%, 514 MiB and 134 mW. Memory and estimated power fell, but CPU varied and did not beat High Quality in this run. Short samples cannot predict battery life. Saver missed 5%. Disabling twinkle still cost 8.2%, forced compositing increased power and a timer experiment gave 9.8%. None retained. Existing demand rendering reached 0.1% CPU with animation disabled. A stationary camera alone still needs animated frames.
+
+Spring skips 1,783 redundant foliage color copies (993,336 bytes saved). All four seasonal color hashes matched. All 35 tests and native check passed including pause, click-through and suspension recovery.

@@ -677,5 +677,8 @@ test('performance choices persist and override Automatic safely',async()=>{
   for(const mode of modes)assert.equal(readSettings({quality:mode},assert.fail).quality,mode);
   assert.equal(budget('High Quality',true,true,3).shadow,2048);
   assert.equal(budget('Balanced',true,true,3).fps,30);
+  assert.equal(budget('Balanced',false,false,0,180,false).fps,20);
+  assert.equal(budget('Balanced',false,false,0,180,true).fps,30);
+  assert.equal(budget('Balanced',false,false,0,300,false).fps,30);
   assert.equal(budget('Battery Saver',false,false,0).fps,10);
 });
