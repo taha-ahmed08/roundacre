@@ -290,3 +290,9 @@ All 32 Node tests passed. The isolated native test verified the first hint and i
 ### v1.0.1 release documentation
 
 The illustrated guides use cropped Finder, native status menu and editor captures. The GIF sequences annotated snapshots from an isolated native test run with the approved renderer and temporary worlds. It covers rotation, planting and moving a pine, drawing a path, switching to Winter and returning to wallpaper mode. The approved app, DMG and ZIP were unchanged.
+
+## v1.0.2 — World menu, pending approval
+
+One compact panel above the toolbar replaces both nested menus. Four static WebP thumbnails captured from the actual starter planets keep the cards recognizable even for cleared worlds. The standalone browser and native builds embed them without extra rendering or network access. A gold outline and check identify the active season. Restore Starter, Randomize and Clear World reuse the existing confirmation and undo handlers. Outside clicks and Escape dismiss the panel. The opening animation respects reduced motion.
+
+All 32 Node tests passed. Chrome checks covered 320, 390 and 1200 px widths, seasonal selection, dismissal and all three confirmations with undo. The ad-hoc signed arm64 build passed the isolated native check on one display, including seasonal recovery, click-through and sleep recovery. The installed app launched from Applications and the save directory matched the pre-install backup. Build and Settings are unchanged.

@@ -464,8 +464,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         web.evaluateJavaScript("""
         (()=>{
           const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
-          click('World');click('Choose World');click('Winter');
-          click('World');click('World Options');click('Clear World');click('Confirm');
+          click('World');click('Winter');
+          click('World');click('Clear World');click('Confirm');
           const mode=document.querySelector('#rotation');
           mode.value='Z';mode.dispatchEvent(new Event('change'));
           document.querySelector('#settings').click();
@@ -568,7 +568,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             if([...document.querySelectorAll('#tiles button')].map(b=>b.title).join(',')!=='Reindeer,Polar bear,Penguin,Arctic fox')return null;
             orbit.escape();
             const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
-            click('World');click('Choose World');click('Summer');
+            click('World');click('Summer');
             if(document.querySelector('#save-error').hidden||document.querySelector('#rotation').value!=='Orbit')return null;
             if(tabs.length!==5 || previews.some(count=>count<3))return null;
             return [c.width,c.height,gl.getError(),getComputedStyle(document.querySelector('header')).display,
@@ -661,7 +661,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
               scale.value='75';scale.dispatchEvent(new Event('input'));
               orbit.flush();
               const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
-              click('World');click('Choose World');click('Spring');
+              click('World');click('Spring');
             })()
             """)
             DispatchQueue.main.asyncAfter(deadline:.now()+1){
