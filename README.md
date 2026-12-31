@@ -25,7 +25,9 @@ Press **Esc** or click outside to close the panel. Click the **checkmark on the 
 
 ## macOS wallpaper
 
-[Download v1.0.2](https://github.com/taha-ahmed08/roundacre/releases/tag/v1.0.2) for Apple Silicon and macOS 13 or later. The app is ad-hoc signed and unnotarized. Gatekeeper may block downloaded copies. See the [installation guide](INSTALL.md) and [release notes](RELEASE_NOTES.md).
+In **Settings → Performance → Wallpaper**, leave **Automatic** on for adaptive rendering, or choose **High Quality**, **Balanced** or **Battery Saver**. Editing keeps full quality. Use **Pause Animation** for a still wallpaper.
+
+[Download the latest release](https://github.com/taha-ahmed08/roundacre/releases/latest) for Apple Silicon and macOS 13 or later. The app is ad-hoc signed and unnotarized. Gatekeeper may block downloaded copies. See the [installation guide](INSTALL.md) and [release notes](RELEASE_NOTES.md).
 
 Open the DMG and drag RoundAcre onto Applications.
 
