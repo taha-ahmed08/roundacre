@@ -17,11 +17,15 @@ The editor opens automatically on first launch. When you finish, a one-time hint
 
 Drag the background to rotate. Choose **Build** to place a tree, then press **Esc** and drag the tree to move it. Under **Build → Terrain**, choose **Draw path** and drag across grass. Release to finish.
 
-Use **World → Choose World** to switch seasons. Click the **checkmark** to return to your wallpaper.
+Open **World** and click a season. The gold check marks your active world. **Restore Starter**, **Randomize** and **Clear World** affect only that season. Each asks for confirmation and supports undo.
+
+![World menu with Summer selected and three actions below the season cards](docs/world.png)
+
+Press **Esc** or click outside to close the panel. Click the **checkmark on the toolbar** to return to your wallpaper.
 
 ## macOS wallpaper
 
-[Download v1.0.1](https://github.com/taha-ahmed08/roundacre/releases/tag/v1.0.1) for Apple Silicon and macOS 13 or later. The app is ad-hoc signed and unnotarized. Gatekeeper may block downloaded copies. See the [installation guide](INSTALL.md) and [release notes](RELEASE_NOTES.md).
+[Download v1.0.2](https://github.com/taha-ahmed08/roundacre/releases/tag/v1.0.2) for Apple Silicon and macOS 13 or later. The app is ad-hoc signed and unnotarized. Gatekeeper may block downloaded copies. See the [installation guide](INSTALL.md) and [release notes](RELEASE_NOTES.md).
 
 Open the DMG and drag RoundAcre onto Applications.
 
@@ -54,10 +58,10 @@ Choose **Edit World** on macOS or **Edit world** in the browser. Drag empty terr
 - Use **Terrain → Water** to draw rivers or fill a lake with overlapping strokes. **Erase water** restores land. Under **Decorations**, drag with **Fence** and return to the first post to close a loop. Exit the tool to select and delete a run.
 - Drag with **Buildings → Jetty** to draw decks over land and water. Release near another deck to join. Blocked strokes keep the valid portion.
 - Open **Settings → Rotation** for Standard, Free Rotation or an axis lock. Click terrain or a prop and choose **Set as Top** to change the orbit axis.
-- Use **World → Choose World** to switch between Spring, Summer, Autumn and Winter. Animals return to their placed positions while editing.
+- Use **World** to switch between Spring, Summer, Autumn and Winter. Animals return to their placed positions while editing.
 - Click an existing object to reveal rotation, duplication and deletion controls.
 - Use **Q** and **R** to turn the selection or preview in 15° steps. Use **Delete** to remove a selected object.
-- **Undo** and **Redo** step through edits. **World → World Options** offers **Restore Starter World**, **Clear World** and **Randomize World**. Each asks for confirmation and can be undone.
+- **Undo** and **Redo** step through edits. **World** offers **Restore Starter**, **Randomize** and **Clear World**. Each asks for confirmation and can be undone.
 - **Esc** cancels a preview. The checkmark leaves the editor. Confirmed edits and framing save locally per season. Browser saves depend on storage permissions and the page origin.
 
 ## Browser features

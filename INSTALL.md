@@ -1,4 +1,4 @@
-# Install RoundAcre 1.0.1
+# Install RoundAcre 1.0.2
 
 Requires an Apple Silicon Mac running macOS 13 or newer. No server, account, network connection or developer tools are needed.
 
@@ -15,11 +15,15 @@ The editor opens automatically on first launch. When you finish, a one-time hint
 
 Drag the background to rotate. Choose **Build** to place a tree, then press **Esc** and drag the tree to move it. Under **Build → Terrain**, choose **Draw path** and drag across grass. Release to finish.
 
-Use **World → Choose World** to switch seasons. Click the **checkmark** to return to your wallpaper.
+Open **World** and click a season. The gold check marks your active world. **Restore Starter**, **Randomize** and **Clear World** affect only that season. Each asks for confirmation and supports undo.
+
+![World menu with Summer selected and three actions below the season cards](docs/world.png)
+
+Press **Esc** or click outside to close the panel. Click the **checkmark on the toolbar** to return to your wallpaper.
 
 ## Installation
 
-Get the [v1.0.1 installer and checksums](https://github.com/taha-ahmed08/roundacre/releases/tag/v1.0.1).
+Get the [v1.0.2 installer and checksums](https://github.com/taha-ahmed08/roundacre/releases/tag/v1.0.2).
 
 1. Quit any running copy from the globe menu. If upgrading from the earlier name, move only the old app bundle from Applications to Trash. Keep the data folder below.
 2. Open the DMG and drag **RoundAcre** onto **Applications**. For the ZIP, extract it and move the app to Applications. Replace the old app when updating.
@@ -30,7 +34,7 @@ Get the [v1.0.1 installer and checksums](https://github.com/taha-ahmed08/roundac
 4. Open the gear for settings. Under **Desktop**, select displays, adjust framing or enable **Launch at Login**. Approve in System Settings → General → Login Items if prompted.
 5. Click Done to restore normal desktop interaction. Choose **Quit RoundAcre** to reveal the underlying wallpaper.
 
-RoundAcre v1.0.1 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
+RoundAcre v1.0.2 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
 
 ## Data and updates
 
