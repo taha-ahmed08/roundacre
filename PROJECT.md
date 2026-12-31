@@ -351,3 +351,20 @@ Reused P1 on the same Mac. Only the seeded grid, tint inputs, grain, indices and
 | Simulated mirror |34.0 → 42.8|955 → 948|33.0 → 23.1|304 → 278|34 → 34|
 
 These short runs show mixed CPU and energy results, particularly higher simulated mirror CPU. No general battery improvement is established. Physical multi-display and Low Power testing remain outstanding. All 33 Node tests and the rebuilt arm64 app's isolated native check passed, including save recovery, click-through and suspension recovery. Pending approval.
+
+## v1.1 P3 — adaptive wallpaper rendering, pending approval
+
+Native idle wallpaper targets 20 fps, or 10 under Low Power pacing. Auto-rotation and active precipitation retain 30/12 fps. Animation clocks still use elapsed time. Editor and browser pacing are unchanged and direct input bypasses idle deadlines. The planet backing ratio caps at 1.8 for wallpaper radii up to 210 points and 1.6 under Low Power. Larger normal views and the editor retain the original ratio. Stars, menus, lighting, shadows and geometry are unchanged.
+
+Each WebView retains its own WebGL buffers to support independent framing and suspension. At 1512 × 982 the default planet buffer width fell from 1562 to 1405 pixels, or 1249 under Low Power. This reduces pixel count by 19% or 36%. Browser crop comparisons showed slightly softer fine edges under magnification. No renderer sharing or save changes.
+
+P1 procedure repeated against P2 on the same Mac. Short runs include unrelated GPU activity.
+
+| Mode | CPU % | Tree MiB | Device GPU % | Process mW | p95 ms |
+|---|---|---|---|---|---|
+| Wallpaper |21.2 → 17.1|542 → 517|37.4 → 32.9|122 → 96|34 → 51|
+| Editor |21.5 → 20.9|546 → 553|24.5 → 24.1|74 → 78|34 → 34|
+| Eco bridge |13.9 → 11.5|546 → 519|14.8 → 14.8|57 → 50|84 → 101|
+| Simulated mirror |42.8 → 32.9|948 → 875|23.1 → 27.4|278 → 238|34 → 51|
+
+Longer idle intervals reflect the lower targets. No editor energy or mirror GPU improvement claimed. All 34 Node tests and the rebuilt native check passed, including active rotation with animal updates, pause and hidden-window recovery. Physical multi-display, system Low Power and sustained battery validation remain outstanding.

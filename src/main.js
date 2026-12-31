@@ -4,6 +4,7 @@ import {spaceLayer,effects} from './space.js';
 import {readSettings,settings,darkness} from './settings.js';
 import {random,V,pi,glow} from './models.js';
 import {storage,serialize,restore,readView,worldWriter,loadSeason} from './saves.js';
+import {planetRatio,frameRate} from './pacing.js';
 import {Orbit} from './orbit.js';
 import {seasons} from './seasons.js';
 import {Planet} from './world.js';
@@ -340,8 +341,15 @@ if(WALLPAPER){
     }
   };
 }
+function displayRatio(){
+  return Math.min(2.5,Math.max(1.5,devicePixelRatio));
+}
+function syncSceneRatio(){
+  const ratio=planetRatio(displayRatio(),WALLPAPER&&!edit.enabled,lowPower,radius*targetZoom);
+  if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
+}
 function resize(){
-  const w=innerWidth,h=innerHeight,dpr=Math.min(2.5,Math.max(1.5,devicePixelRatio));
+  const w=innerWidth,h=innerHeight,dpr=displayRatio();
   // Free the Retina-size backing store while the star field is hidden.
   if(p.background==='Space')night(w,h,dpr);
   else {
@@ -353,7 +361,7 @@ function resize(){
   const side=Math.max(w,h);
   // Only the transparent part of the screen occupied by the scene needs WebGL.
   const dim=Math.min(Math.ceil(radius*4.23*zoom),side);
-  if(renderer.getPixelRatio()!==dpr)renderer.setPixelRatio(dpr);
+  syncSceneRatio();
   if(canvas.clientWidth!==Math.min(w,dim)||canvas.clientHeight!==Math.min(h,dim))
     renderer.setSize(Math.min(w,dim),Math.min(h,dim));
   changed=true;wake();
@@ -366,8 +374,6 @@ function frame(now){
   const ms=Math.min(50,now-last);
   const transition=illuminate(ms);
   const active=transition||changed||pointers.size||Math.abs(zoom-targetZoom)>.0001||world.quaternion.angleTo(target)>.0001||spin.angleTo(identity)>.0001;
-  // Pace idle renders against a deadline, avoiding timer + vsync drift.
-  const interval=1000/(lowPower?12:30);
   const still=reduced||p.pause;
   const animals=p.animals&&!edit.enabled&&planet.hasAnimals;
   if(weatherState!==planet.offsets||weatherName!==p.weather){
@@ -386,6 +392,10 @@ function frame(now){
     if(p.lighting==='Automatic')timer=setTimeout(redraw,30000);
     return;
   }
+  // Active interaction bypasses the idle deadline below.
+  const wallpaper=WALLPAPER&&!edit.enabled;
+  const motion=autoSpeed||p.environment&&localWeather;
+  const interval=1000/frameRate(wallpaper,lowPower,motion);
   const due=active||now+2>=nextFrame;
   if(due)nextFrame=active||Math.abs(now-nextFrame)>interval?now+interval:nextFrame+interval;
   if(lowPower&&!active)timer=setTimeout(wake,Math.max(0,nextFrame-now-18));
@@ -407,6 +417,7 @@ function frame(now){
   world.quaternion.slerp(target,pointers.size?1-Math.exp(-ms*.04):follow);
   zoom+=(targetZoom-zoom)*follow;
   if(active){
+    syncSceneRatio();
     const scale=10/(radius*zoom),extent=Math.ceil(radius*zoom*4.23);
     const w=Math.min(innerWidth,extent),h=Math.min(innerHeight,extent);
     if(Math.min(canvas.clientWidth-w,canvas.clientHeight-h)<-2||canvas.clientWidth>w*1.3||canvas.clientHeight>h*1.3)

@@ -656,3 +656,16 @@ test('seasonal meshes isolate water edits and restore the seeded path grid',asyn
   assert.equal(checksum(first.geometry),before);
   assert.ok(blank.readPath().every(x=>x===2));
 });
+
+test('wallpaper budgets preserve interactive, rotation and weather pacing',async()=>{
+  const {planetRatio,frameRate}=await import('../src/pacing.js');
+  for(const eco of [true,false]){
+    assert.equal(planetRatio(2,false,eco,180),2);
+    assert.equal(frameRate(false,eco,false),eco?12:30);
+    assert.equal(frameRate(true,eco,true),eco?12:30);
+    assert.equal(frameRate(true,eco,false),eco?10:20);
+    assert.equal(planetRatio(1.5,true,eco,180),1.5);
+    assert.equal(planetRatio(2,true,eco,180),eco?1.6:1.8);
+  }
+  assert.equal(planetRatio(2,true,false,300),2);
+});
