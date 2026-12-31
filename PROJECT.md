@@ -298,3 +298,39 @@ One compact panel above the toolbar replaces both nested menus. Four static WebP
 All 32 Node tests passed. Chrome checks covered 320, 390 and 1200 px widths, seasonal selection, dismissal and all three confirmations with undo. The ad-hoc signed arm64 build passed the isolated native check on one display, including seasonal recovery, click-through and sleep recovery. The installed app launched from Applications and the save directory matched the pre-install backup. Build and Settings are unchanged.
 
 The v1.0.2 release includes the Apple Silicon DMG and ZIP, SHA256SUMS, installation guide and release notes. The illustrated guides and walkthrough show the new panel. Distribution remains ad-hoc signed and unnotarized.
+
+## v1.1 performance audit — v1.0.2 baseline, no runtime changes
+
+Apple M5 Pro, macOS 26.6.2, one physical display, default Summer, isolated storage. One short sample per condition. Compare trends only. The first four rows use installed release 2bfa2a6. Remaining rows use a separate temporary instrumented native copy. Editor samples are idle with the toolbar visible.
+
+| Mode | CPU % one core | Tree MiB | Device GPU % | Process mW | Frames / 5 s | p95 gap ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Visible wallpaper |21.5|544|35.8|130.1|157|34|
+| Editor |20.9|547|24.5|67.8|158|34|
+| Low Power pacing |11.3|548|15.1|61.4|63|99|
+| Two WebViews, simulated |34.0|955|33.0|304.4|157 primary|34|
+| Visible control |18.1|546|33.6|140.8|158|34|
+| Fully covered |0.2|422|27.2|0.5|0|—|
+| Animals off |16.4|553|32.8|128.9|157|34|
+| Paused |0.1|439|30.0|0.2|0|—|
+| Dense wallpaper |18.4|593|33.6|102.1|157|34|
+| Dense editor |20.2|596|26.2|85.5|158|46|
+
+### Reproduction and limits
+
+- Run `/Applications/RoundAcre.app/Contents/MacOS/RoundAcre --profile` from Terminal. See `macos/main.swift` profile and power. After 1.5 s warmup, collect five seconds of primary renderer timestamps per BEGIN/END pair. These are frame callbacks, not presentation timestamps. The release profiler bypasses occlusion, requests 12 fps through the power bridge and offsets a second wallpaper WebView on the same screen. Physical Low Power Mode, multiple monitors and battery discharge still need hardware validation.
+- Record WebKit PIDs before launch. At each BEGIN sum host and newly appearing com.apple.WebKit.* processes (four processes total, five with mirror). Sample proc_pid_rusage v6 before and after eight half-second IORegistry AGXAccelerator Device Utilization samples. Convert user plus system Mach ticks by mach_timebase_info, divide delta by elapsed time for CPU, sum final ri_phys_footprint and divide delta ri_energy_nj by elapsed seconds and 1e6 for mW. PID differencing estimates attribution. Avoid launching other WebKit apps. GPU figures are device-wide, including other windows. WebGL timer queries were unavailable. No per-app GPU or battery claim.
+- For supplemental runs, use a disposable native copy with the same timing. Enable the production occlusion gate for an opaque full-screen window one level above the wallpaper and verify visible=false. Uncover, disable animals, then pause. Restore defaults for density. Append two copies of each starter Grass, Pebble, Flower, Shrub, Rock and Pine with unique IDs, rotating positions and orientations around Y by 0.18 and 0.36 radians. Import into temporary Summer, then enter the editor. This synthetic 6,340-object stress case allows overlaps.
+- Count per-render work separately with Three.js renderer.info.autoReset disabled and info.reset() immediately before render. At 2,212 objects the primary view submits 32 draws and 578,960 triangles including shadows across all four release modes. Dense submits 32 draws and 1,119,936 triangles. Color pass alone measures 28 draws and 292,360 or 562,848 triangles. Mirror counts describe only the primary view. No frames during pause or full cover.
+- After dense editing, repeat Winter then Summer via Planet.configure ten times per block, three blocks. Footprint reached 719, 736 and 755 MiB and remained 755 after another sample. Renderer counters returned to 28 geometries and one texture each time. This warrants a longer allocation trace. Allocator retention and delayed collection remain possible. No confirmed leak or repeated hidden rendering.
+
+### Optimization candidates pending approval
+
+| Rank | Evidence and next experiment | Impact | Effort | Regression risk |
+|---|---|---|---|---|
+| 1 | Mirror added 411 MiB and 174.3 mW. Measure per-screen visibility and duplicate WebKit resources before trying shared rendering for identical views. Preserve independent framing. | High on multiple displays | High | High |
+| 2 | Trace seasonal allocation growth and retained references before changing lifetimes. In src/world.js the catalog and Summer batch hold 6.93 and 6.82 MiB of attribute and index arrays, terrain another 2.13 MiB. These alone cannot explain total footprint. | Potentially high | Medium | Low for diagnosis |
+| 3 | Profile the 2048² shadow pass and cache only when light, camera-dependent inputs and all casters are unchanged. Dense editor p95 reached 46 ms. Verify image parity during movement. | Medium | Medium | Medium |
+| 4 | Profile animal vertex transforms and buffer updates in src/life.js. Disabling animals saved 1.7 CPU points in one comparison. Node Planet.tick averaged 0.91 ms active versus under 0.01 ms stopped over 900 ticks after 100 warmup at 30 Hz. | Modest | Medium | Medium |
+
+Keep existing occlusion and pause behavior. Investigate the 99 ms Low Power p95 against its 83 ms target before changing scheduling. Repeat with matched background load and sustained runs before accepting any optimization.
