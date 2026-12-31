@@ -4,6 +4,12 @@ import {seasons} from './seasons.js';
 import {geometryFor,pose} from './world.js';
 import {height} from './terrain.js';
 
+import Spring from './seasons/Spring.webp';
+import Summer from './seasons/Summer.webp';
+import Autumn from './seasons/Autumn.webp';
+import Winter from './seasons/Winter.webp';
+
+const previews={Spring,Summer,Autumn,Winter};
 const groups={
   Buildings:['Cottage','Blue roof','Windmill','Jetty'],
   Nature:['Pine','Cherry tree','Apple tree','Tree','Shrub','Grass','Reeds','Lily pad'],
@@ -25,6 +31,8 @@ const paths={
   left:'M3 4v6h6M3 10a9 9 0 1 1 2 8',
   right:'M21 4v6h-6m6 0a9 9 0 1 0-2 8',
   copy:'M9 9h12v12H9ZM5 15H3V3h12v2',
+  shuffle:'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-3m4-6c1-1 2-3 4-3h3m-3-3 3 3-3 3',
+  restore:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',
   remove:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7'
 };
 const $=id=>document.getElementById(id);
@@ -144,35 +152,43 @@ export function inventory(planet,choose,replace,switchSeason){
       choose(null);
       panel.hidden=false;$(id).setAttribute('aria-expanded','true');
       if(id==='settings')panel.dispatchEvent(new Event('show'));
-      if(id==='world')submenu();
+      if(id==='world')showWorld();
       if(id==='build'){
         if(!ready){thumbnails(planet,entries);ready=true}
         show(category);
       }
     };
   }
-  function submenu(page){
-    menu.replaceChildren();
-    function add(label,action,active=false){
-      const button=document.createElement('button');
-      button.textContent=label;button.onclick=action;
-      if(active)button.setAttribute('aria-current','true');
-      menu.append(button);
-    }
-    if(!page){
-      add('World Options',()=>submenu('options'));
-      add('Choose World',()=>submenu('choose'));
-      return;
-    }
-    add('‹ World',()=>submenu());
-    if(page==='options'){
-      for(const label of ['Restore Starter World','Clear World','Randomize World'])add(label,()=>{close();replace(label)});
-    }else for(const [name,theme] of Object.entries(seasons)){
-      add(name,async()=>{
+  function showWorld(){
+    const cards=$('world-seasons'),actions=$('world-actions');
+    cards.replaceChildren();
+    actions.replaceChildren();
+    for(const [name,theme] of Object.entries(seasons)){
+      const card=document.createElement('button'),image=new Image();
+      image.src=previews[name];
+      image.alt='';
+      card.append(image,name);
+      if(theme===planet.theme)card.setAttribute('aria-current','true');
+      card.onclick=async()=>{
         close();
         if(theme!==planet.theme&&await switchSeason(name))populate();
-      },theme===planet.theme);
+      };
+      cards.append(card);
+    }
+    for(const [label,key,action] of [
+      ['Restore Starter','restore','Restore Starter World'],
+      ['Randomize','shuffle','Randomize World'],
+      ['Clear World','remove','Clear World']
+    ]){
+      const button=document.createElement('button');
+      button.textContent=label;
+      icon(button,key,action);
+      button.onclick=()=>{close();replace(action)};
+      actions.append(button);
     }
   }
+  document.addEventListener('click',event=>{
+    if(!menu.hidden&&!menu.contains(event.target)&&!$('world').contains(event.target))close();
+  });
   return {close,get open(){return !drawer.hidden||!menu.hidden||!$('prefs').hidden}};
 }

@@ -66,7 +66,7 @@ Enter **Edit World** from the macOS globe menu or **Edit world** in the browser.
 | Turn | Use the curved arrows or **Q** / **R** for 15° steps around the object's up axis. |
 | Delete | Select an object and use **Delete** or Backspace. |
 | Undo or redo | Use the toolbar, **⌘Z** or **⇧⌘Z**. Ctrl shortcuts also work. |
-| World | Open World Options for Restore Starter World, Clear World or Randomize World. Choose World changes season. Each requires confirmation and creates one undo step. Reset View affects only the camera. |
+| World | Select a season card to switch worlds. Restore Starter, Randomize and Clear World require confirmation and create one undo step. Reset View affects only the camera. |
 | Exit | Escape dismisses the open panel or cancels a tool first. The Done checkmark exits directly and discards any unconfirmed preview. |
 
 ### Drag and world management
@@ -142,7 +142,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 2. **Rotation** — Standard defaults to local yaw and screen tilt through both poles. Click ground or select an object and choose Set as Top for a new axis. Free Rotation restores trackball rotation and inertia. X, Y and Z lock screen axes. Drag vertically for X and horizontally for Y or Z. Shift + arrow keys step by 1°. Reset View restores the original axis.
 3. **Persistence** — Each season has separate layout and view records. Committed edits save immediately. View changes are debounced and flushed on exit. Browser saves use localStorage per origin (file URL support varies). The app atomically writes JSON under `~/Library/Application Support/Little Orbit`. The native check uses an isolated temporary directory. Saves reference deterministic template IDs and rebuild drawn geometry from control points. Undo history and unconfirmed previews stay in memory.
 4. **Wildlife** — Idle movement updates animal vertex ranges on every rendered frame. Timed route keyframes ease through short turns and stops. Distance traveled drives leg and hop cycles. Windmill and chimney animation functions are unchanged. Short local routes reserve space and test terrain, continuous fence rails, obstacles and other animals. Animals return to their authored locations on entering the editor. Reduced Motion disables roaming. Baked contact shading remains tied to the home point while cast shadows follow the animal.
-5. **Seasons** — World → Choose World loads a separate editable layout and view. World → World Options restores, clears or randomizes only that season. Summer opens first. The original source buffers remain unchanged. Summer keeps the village, terrain, lighting and vegetation, replaces two cows with horses and removes hens to satisfy the four-species limit.
+5. **Seasons** — A season card in World loads a separate editable layout and view. The World action row restores, clears or randomizes only that season. Summer opens first. The original source buffers remain unchanged. Summer keeps the village, terrain, lighting and vegetation, replaces two cows with horses and removes hens to satisfy the four-species limit.
 
 | Season | Animals | Appearance |
 | --- | --- | --- |
@@ -290,3 +290,11 @@ All 32 Node tests passed. The isolated native test verified the first hint and i
 ### v1.0.1 release documentation
 
 The illustrated guides use cropped Finder, native status menu and editor captures. The GIF sequences annotated snapshots from an isolated native test run with the approved renderer and temporary worlds. It covers rotation, planting and moving a pine, drawing a path, switching to Winter and returning to wallpaper mode. The approved app, DMG and ZIP were unchanged.
+
+## v1.0.2 — World menu, approved and complete
+
+One compact panel above the toolbar replaces both nested menus. Four static WebP thumbnails captured from the actual starter planets keep the cards recognizable even for cleared worlds. The standalone browser and native builds embed them without extra rendering or network access. A gold outline and check identify the active season. Restore Starter, Randomize and Clear World reuse the existing confirmation and undo handlers. Outside clicks and Escape dismiss the panel. The opening animation respects reduced motion.
+
+All 32 Node tests passed. Chrome checks covered 320, 390 and 1200 px widths, seasonal selection, dismissal and all three confirmations with undo. The ad-hoc signed arm64 build passed the isolated native check on one display, including seasonal recovery, click-through and sleep recovery. The installed app launched from Applications and the save directory matched the pre-install backup. Build and Settings are unchanged.
+
+The v1.0.2 release includes the Apple Silicon DMG and ZIP, SHA256SUMS, installation guide and release notes. The illustrated guides and walkthrough show the new panel. Distribution remains ad-hoc signed and unnotarized.

@@ -59,10 +59,22 @@ body:not(.editing) #save-error{display:none}
 #tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;max-height:min(178px,37vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
 #tiles button{flex-direction:column;gap:3px;background:#ffffff0c;padding:5px 0 7px;height:85px;font-size:11px;white-space:nowrap}
 #tiles img{width:56px;height:56px;pointer-events:none}
-#workbench #world-options{flex-direction:column;align-items:stretch}
-#world-options button{justify-content:start;padding:0 16px;min-width:142px}
-#world-options button[aria-current]{color:#ffda94;background:#f6d59b20}
-#world-options button[aria-current]::after{content:"✓";margin-left:auto}
+#workbench #world-options{display:block;width:min(370px,94vw);padding:9px}
+#world-seasons{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#world-seasons button{position:relative;flex-direction:column;height:auto;gap:4px;padding:7px 0;font-size:12px;background:#ffffff0c}
+#world-seasons img{width:min(61px,16vw,16vh);aspect-ratio:1;object-fit:contain;pointer-events:none}
+#world-seasons button[aria-current]{color:#ffda94;background:#f6d59b20;box-shadow:inset 0 0 0 1.5px #f4d296}
+#world-seasons button[aria-current]::after{content:"✓";position:absolute;right:4px;top:4px;background:#f4d296;color:#182032;border-radius:50%;font:bold 11px/16px sans-serif;width:16px}
+#world-actions{border-top:1px solid #ffffff21;margin-top:9px;padding-top:6px;display:flex}
+#world-actions button{flex:auto;font-size:12px;padding:0 4px;gap:5px;height:31px}
+#world-actions svg{width:15px;height:15px}
+#world-actions button:last-child{color:#ffaaa5}
+#world-actions button:last-child:hover{background:#fa777719}
+@media(max-width:375px){#world-actions button{flex-direction:column;height:40px;font-size:11px;gap:3px}}
+@media(prefers-reduced-motion:no-preference){
+  #world-options{animation:world-open .16s ease-out}
+  @keyframes world-open{from{opacity:0;transform:translateY(6px)}}
+}
 #workbench #hint{padding:3px 5px 3px 14px;font-size:12px;gap:6px}
 #hint[data-tone=bad]{color:#ffada7}
 #hint[data-tone=good]{color:#91f1cd}
@@ -146,7 +158,10 @@ body.holding main{cursor:grabbing}
     <div id="categories" role="tablist" aria-label="Build categories"></div>
     <div id="tiles"></div>
   </div>
-  <div id="world-options" hidden></div>
+  <div id="world-options" hidden>
+    <div id="world-seasons"></div>
+    <div id="world-actions"></div>
+  </div>
   <div id="hint" hidden><span id="feedback" role="status"></span><button id="cancel"></button></div>
   <div id="context" hidden>
     <button id="top" title="Orient this point upward">Set as Top</button>

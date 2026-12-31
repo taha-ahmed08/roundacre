@@ -1,6 +1,10 @@
-# RoundAcre 1.0.1 for Apple Silicon
+# RoundAcre 1.0.2 for Apple Silicon
 
-RoundAcre v1.0.1 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
+RoundAcre v1.0.2 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
+
+## What’s new
+
+The redesigned **World** menu brings all four seasons and three world actions into one compact panel. Pick a season directly from its planet thumbnail. The panel adapts to smaller screens and respects Reduce Motion. Your existing worlds and settings carry over.
 
 ![A short tour of RoundAcre on macOS](docs/tour.gif)
 
@@ -17,20 +21,11 @@ The editor opens automatically on first launch. When you finish, a one-time hint
 
 Drag the background to rotate. Choose **Build** to place a tree, then press **Esc** and drag the tree to move it. Under **Build → Terrain**, choose **Draw path** and drag across grass. Release to finish.
 
-Use **World → Choose World** to switch seasons. Click the **checkmark** to return to your wallpaper.
+Open **World** and click a season. The gold check marks your active world. **Restore Starter**, **Randomize** and **Clear World** affect only that season. Each asks for confirmation and supports undo.
 
-## What’s new
+![World menu with Summer selected and three actions below the season cards](docs/world.png)
 
-First-launch editing, Spotlight reopening and a one-time exit reminder make the editor easier to find. Existing installations with saved data continue to start in wallpaper mode.
-
-A miniature farm planet for your desktop. Spin it, build a village or watch the seasons from the menu bar.
-
-- Customize Spring, Summer, Autumn and Winter independently, with four animal species per season.
-- Arrange cottages, vegetation and decorations. Draw water, paths, fences and boardwalks. Undo edits or generate a new homestead or village.
-- Set the background, lighting, weather and rotation. Use independent framing on one or more displays.
-- Save automatically, export seasonal worlds locally and optionally launch at login.
-
-World edits now wait for disk confirmation before switching seasons or quitting. RoundAcre can recover the previous seasonal save automatically. Contextual hints explain placement, rotation and drawing.
+Press **Esc** or click outside to close the panel. Click the **checkmark on the toolbar** to return to your wallpaper.
 
 See [installation instructions](INSTALL.md) for setup and updates. Full-screen apps and Mission Control can temporarily obscure the wallpaper. The macOS wallpaper option requires a readable static desktop image. Each additional display uses an additional renderer.
 
