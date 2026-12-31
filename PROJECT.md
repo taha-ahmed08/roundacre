@@ -368,3 +368,20 @@ P1 procedure repeated against P2 on the same Mac. Short runs include unrelated G
 | Simulated mirror |42.8 → 32.9|948 → 875|23.1 → 27.4|278 → 238|34 → 51|
 
 Longer idle intervals reflect the lower targets. No editor energy or mirror GPU improvement claimed. All 34 Node tests and the rebuilt native check passed, including active rotation with animal updates, pause and hidden-window recovery. Physical multi-display, system Low Power and sustained battery validation remain outstanding.
+
+## v1.1 P4 — Performance settings, pending approval
+
+Settings → Performance → Wallpaper persists a global mode. Automatic defaults to P3 adaptive 20 fps (30 during rotation or precipitation) on AC, 15 on battery or fair thermal pressure, and 10 in Low Power Mode or serious/critical heat. Native power-source and thermal notifications update all displays. Manual choices override those hints. Editing restores full resolution and shadows, with active input bypassing the idle deadline. No menu bar or world format changes.
+
+P1 native measurement procedure, default Summer, one display, five seconds per mode. Select each option in order and return to wallpaper before sampling. CPU and energy cover the host and new WebKit processes. These are short process measurements, not battery drain.
+
+| Mode | Target fps | Ratio cap | Shadow side | CPU % | MiB | mW | p95 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Automatic, AC |20|1.8 small|2048|17.6|516|89|51|
+| High Quality |30|native|2048|23.8|550|165|34|
+| Balanced |30|1.8|1536|22.7|514|134|34|
+| Battery Saver |10|1.25|1024|8.8|459|54|101|
+| Automatic, simulated battery |15|1.6|1536|13.9|500|103|68|
+| Automatic, simulated serious heat |10|1.25|1024|9.2|460|49|101|
+
+Economy modes throttle space effects and use elapsed animation time. Battery Saver missed the under-5% CPU goal. A direct timer trial used 9.5–10.0% and was reverted. Physical unplugging, thermal transitions and sustained power use remain unverified. All 35 Node tests and the rebuilt native check passed, including mode reload, defaults, editor rendering, pause and background recovery.

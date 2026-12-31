@@ -657,15 +657,25 @@ test('seasonal meshes isolate water edits and restore the seeded path grid',asyn
   assert.ok(blank.readPath().every(x=>x===2));
 });
 
-test('wallpaper budgets preserve interactive, rotation and weather pacing',async()=>{
-  const {planetRatio,frameRate}=await import('../src/pacing.js');
-  for(const eco of [true,false]){
-    assert.equal(planetRatio(2,false,eco,180),2);
-    assert.equal(frameRate(false,eco,false),eco?12:30);
-    assert.equal(frameRate(true,eco,true),eco?12:30);
-    assert.equal(frameRate(true,eco,false),eco?10:20);
-    assert.equal(planetRatio(1.5,true,eco,180),1.5);
-    assert.equal(planetRatio(2,true,eco,180),eco?1.6:1.8);
-  }
-  assert.equal(planetRatio(2,true,false,300),2);
+test('automatic wallpaper budgets follow power, motion and thermal pressure',async()=>{
+  const {budget}=await import('../src/pacing.js');
+  const auto=(eco,battery,thermal,radius=180,motion=false)=>budget('Automatic',eco,battery,thermal,radius,motion);
+  assert.equal(auto(false,false,0).fps,20);
+  assert.equal(auto(false,false,0,180,true).fps,30);
+  assert.equal(auto(false,false,0,300).ratio,Infinity);
+  assert.equal(auto(false,true,0).fps,15);
+  assert.equal(auto(false,false,1).fps,15);
+  assert.equal(auto(true,false,0).fps,10);
+  assert.equal(auto(false,true,2).fps,10);
+  assert.equal(auto(false,false,3).shadow,1024);
+});
+
+test('performance choices persist and override Automatic safely',async()=>{
+  const {budget,modes}=await import('../src/pacing.js');
+  assert.equal(readSettings({},assert.fail).quality,'Automatic');
+  assert.equal(readSettings({quality:'invalid'},()=>{}).quality,'Automatic');
+  for(const mode of modes)assert.equal(readSettings({quality:mode},assert.fail).quality,mode);
+  assert.equal(budget('High Quality',true,true,3).shadow,2048);
+  assert.equal(budget('Balanced',true,true,3).fps,30);
+  assert.equal(budget('Battery Saver',false,false,0).fps,10);
 });

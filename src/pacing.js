@@ -1,12 +1,18 @@
-// Keep the editor at full resolution. Idle wallpaper needs fewer samples
-// when the planet is small and the camera is stationary.
-export function planetRatio(dpr,wallpaper,eco,radius){
-  if(!wallpaper)return dpr;
-  return Math.min(dpr,eco?1.6:radius<=210?1.8:2.5);
-}
+export const modes=['Automatic','High Quality','Balanced','Battery Saver'];
+const high={fps:30,ratio:Infinity,shadow:2048};
+const balanced={fps:30,ratio:1.8,shadow:1536};
+const saver={fps:10,ratio:1.25,shadow:1024};
+const battery={fps:15,ratio:1.6,shadow:1536};
+const adaptive={fps:20,ratio:1.8,shadow:2048};
+const large={...adaptive,ratio:Infinity};
+const moving={...adaptive,fps:30};
 
-export function frameRate(wallpaper,eco,motion){
-  if(!wallpaper)return eco?12:30;
-  if(eco)return motion?12:10;
-  return motion?30:20;
+// Manual choices override system hints only in wallpaper mode.
+export function budget(mode,eco,onBattery,thermal,radius,motion){
+  if(mode==='High Quality')return high;
+  if(mode==='Balanced')return balanced;
+  if(mode==='Battery Saver'||eco||thermal>=2)return saver;
+  if(onBattery||thermal===1)return battery;
+  if(radius>210)return motion?high:large;
+  return motion?moving:adaptive;
 }

@@ -1,7 +1,8 @@
+import {modes} from './pacing.js';
 import {effects} from './space.js';
 import {serialize,restore,readImport} from './saves.js';
 
-export const defaults={background:'Space',color:'#172742',end:'#563f69',density:100,brightness:100,
+export const defaults={quality:modes[0],background:'Space',color:'#172742',end:'#563f69',density:100,brightness:100,
   shooting:true,twinkle:true,planets:false,nebula:false,
   lighting:'Day',weather:'Off',animals:true,environment:true,pause:false,auto:false,speed:'Slow'};
 export function darkness(mode,date=new Date()){
@@ -94,6 +95,7 @@ export function settings(p,store,planet,api){
   section('Rotation');group.append($('rotation-row'));
   section('Motion');field('animals','Animals');field('environment','Environment');
   field('pause','Pause Animation');field('auto','Auto-Rotate');field('speed','Rotation Speed',['Slow','Normal','Fast']);
+  if(WALLPAPER){section('Performance');field('quality','Wallpaper',modes)}
   section('Desktop');
   const displays=WALLPAPER&&!window.replica?displayControls(group,store,api):null;
   group.insertAdjacentHTML('beforeend','<small>Shift-drag to move · Drag to rotate · Scroll to scale</small>');
@@ -135,7 +137,7 @@ export function settings(p,store,planet,api){
 export function readSettings(saved,report){
   const result={...defaults};
   if(saved==null)return result;
-  const choices={background:['Space','Solid','Gradient','Image','macOS wallpaper'],
+  const choices={quality:modes,background:['Space','Solid','Gradient','Image','macOS wallpaper'],
     lighting:['Day','Night','Automatic'],weather:['Off','Rain','Snow','Falling leaves'],speed:['Slow','Normal','Fast']};
   for(const key of Object.keys(defaults)){
     if(!Object.hasOwn(saved,key))continue;

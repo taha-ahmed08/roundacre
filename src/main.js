@@ -4,7 +4,7 @@ import {spaceLayer,effects} from './space.js';
 import {readSettings,settings,darkness} from './settings.js';
 import {random,V,pi,glow} from './models.js';
 import {storage,serialize,restore,readView,worldWriter,loadSeason} from './saves.js';
-import {planetRatio,frameRate} from './pacing.js';
+import {budget} from './pacing.js';
 import {Orbit} from './orbit.js';
 import {seasons} from './seasons.js';
 import {Planet} from './world.js';
@@ -73,6 +73,7 @@ let press=null,carrying=false;
 let zoom=1,targetZoom=1,radius=200,last=0,idleTimer,changed=true;
 const target=orbit.target,spin=new T.Quaternion(),identity=new T.Quaternion(),pointers=new Map();
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
+let onBattery=false,thermal=0;
 let reduced=motion.matches, paused=false, lowPower=false, pending=0, timer=0;
 let contextLost=false,autoSpeed=0,autoLast=null,nextFrame=0;
 let cx=.5,cy=.5, movingPlanet=false;
@@ -305,7 +306,8 @@ if(WALLPAPER){
       if(p.background==='macOS wallpaper'){sky();if(data)$('#notice').textContent=''}
     },
     get orientation(){return world.quaternion.toArray()},
-    power(stop,eco){
+    power(stop,eco,battery=onBattery,pressure=thermal){
+      onBattery=battery;thermal=pressure;
       if(stop||paused){autoLast=null;nextFrame=0}
       paused=stop;lowPower=eco;
       updateSettings('power');
@@ -344,8 +346,20 @@ if(WALLPAPER){
 function displayRatio(){
   return Math.min(2.5,Math.max(1.5,devicePixelRatio));
 }
+function renderBudget(){
+  const mode=WALLPAPER&&!edit.enabled?p.quality:'High Quality';
+  return budget(mode,lowPower,onBattery,thermal,radius*targetZoom,autoSpeed||p.environment&&localWeather);
+}
 function syncSceneRatio(){
-  const ratio=planetRatio(displayRatio(),WALLPAPER&&!edit.enabled,lowPower,radius*targetZoom);
+  const mode=renderBudget();
+  const ratio=Math.min(displayRatio(),mode.ratio);
+  const size=mode.shadow;
+  if(sunlight.shadow.mapSize.x!==size){
+    sunlight.shadow.map?.dispose();
+    sunlight.shadow.map=null;
+    sunlight.shadow.mapSize.set(size,size);
+    renderer.shadowMap.needsUpdate=true;
+  }
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
 }
 function resize(){
@@ -380,25 +394,25 @@ function frame(now){
     localWeather?.dispose();weatherState=planet.offsets;weatherName=p.weather;
     localWeather=precipitation(planet,p.weather);
   }
+  const mode=renderBudget();
+  const economize=mode.fps<=15;
   const scenery=p.environment&&(localWeather||planet.weather||planet.animated.children.length);
   if(!active&&(still||(!scenery&&!animals&&(!autoSpeed||edit.enabled)))){
     // A cleared world may have only background animation. Leave WebGL idle.
     if(!still&&p.environment&&animateSpace){
       environmentTime+=Math.min(.2,(now-last)*.001);
-      animateSpace(environmentTime,lowPower);last=now;
-      timer=setTimeout(wake,lowPower?110:45);
+      animateSpace(environmentTime,economize);last=now;
+      timer=setTimeout(wake,economize?110:45);
       return;
     }
     if(p.lighting==='Automatic')timer=setTimeout(redraw,30000);
     return;
   }
   // Active interaction bypasses the idle deadline below.
-  const wallpaper=WALLPAPER&&!edit.enabled;
-  const motion=autoSpeed||p.environment&&localWeather;
-  const interval=1000/frameRate(wallpaper,lowPower,motion);
+  const interval=1000/mode.fps;
   const due=active||now+2>=nextFrame;
   if(due)nextFrame=active||Math.abs(now-nextFrame)>interval?now+interval:nextFrame+interval;
-  if(lowPower&&!active)timer=setTimeout(wake,Math.max(0,nextFrame-now-18));
+  if(economize&&!active)timer=setTimeout(wake,Math.max(0,nextFrame-now-18));
   else wake();
   if(!due)return;
   if(autoSpeed&&!still&&!edit.enabled&&!pointers.size){
@@ -406,7 +420,7 @@ function frame(now){
     autoLast=now;
   }else autoLast=null;
   if(p.environment&&!still)environmentTime+=Math.min(.15,(now-last)*.001);
-  if(p.environment&&!still)animateSpace?.(environmentTime,lowPower);
+  if(p.environment&&!still)animateSpace?.(environmentTime,economize);
   last=now;
   const follow=1-Math.exp(-ms*.019);
   if(!pointers.size){
