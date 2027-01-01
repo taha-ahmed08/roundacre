@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {V,random} from './models.js';
+import {footprints} from './homestead.js';
+import {residents} from './residents.js';
 import {extraAsset} from './wildlife.js';
 import {animal} from './life.js';
 
@@ -11,6 +13,7 @@ export const seasons={
   Winter:{animals:['Reindeer','Polar bear','Penguin','Arctic fox'],grass:[0xaacde6,0xf6fbff],canopy:[0x7bb2c2,0xc8e6f2,0xf5fbff],ice:true,particle:0xf6fbff}
 };
 
+export const species=Object.values(seasons).flatMap(s=>s.animals);
 function foliage(a,source,theme){
   if(!theme.canopy||!['Tree','Pine','Apple tree','Cherry tree','Grass','Shrub','Reeds','Flower','Lily pad'].includes(a.name))return a;
   if(theme===seasons.Spring&&!['Cherry tree','Tree','Apple tree'].includes(a.name))return a;
@@ -31,8 +34,12 @@ function foliage(a,source,theme){
 }
 export function seasonalAssets(base,source,theme){
   const assets=base.map(a=>foliage(a,source,theme));
-  for(const name of [...theme.animals,...theme.decor||[]]){
-    if(!assets.some(a=>a.name===name))assets.push(extraAsset(name,assets.length));
+  // Keep the original season-specific indices first for existing saves.
+  const names=new Set(assets.map(a=>a.name));
+  for(const name of [...theme.animals,...theme.decor||[],...species,...seasons.Autumn.decor,...Object.keys(footprints),...Object.keys(residents)]){
+    if(names.has(name))continue;
+    names.add(name);
+    assets.push(extraAsset(name,assets.length,theme));
   }
   return assets;
 }

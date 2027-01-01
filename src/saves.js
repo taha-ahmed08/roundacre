@@ -1,6 +1,7 @@
+import {reliefCount} from './landscape.js';
 import {Quaternion} from 'three';
 import {V} from './models.js';
-import {animal} from './life.js';
+import {customize} from './appearance.js';
 import {pose} from './world.js';
 
 const vector=a=>V().fromArray(a);
@@ -17,11 +18,16 @@ export function serialize(planet){
   return {
     version:1,blank:planet.blank,next:planet.next,
     path:path&&encode(path),
-    ponds:ponds.map(p=>p.points?{erase:p.erase,points:p.points.map(array)}:array(p)),
+    ...(planet.terrain.falls?.length?{falls:planet.terrain.falls.map(array)}:{}),
+    ...(planet.terrain.relief?{relief:encode(planet.terrain.relief)}:{}),
+    ...(planet.terrain.paint?{paint:encode(planet.terrain.paint)}:{}),
+    ponds:ponds.map(p=>p.points?{erase:p.erase,points:p.points.map(array),...(p.width===undefined?{}:{width:p.width})}:array(p)),
     items:planet.items.map(i=>{
       if(originals.has(i))return originals.get(i);
       if(i.asset.line)return [i.id,i.asset.name,i.asset.line.map(array)];
-      return [i.id,i.asset.index,array(i.point),i.orientation.toArray()];
+      const row=[i.id,i.asset.index,array(i.point),i.orientation.toArray()];
+      if(i.asset.appearance)row.push(i.asset.appearance);
+      return row;
     })
   };
 }
@@ -31,14 +37,26 @@ export function restore(planet,data,importing=false){
   if(importing)checkBudget(planet,data);
   const unit=(a,size=3)=>Array.isArray(a)&&a.length===size&&a.every(Number.isFinite)&&Math.abs(Math.hypot(...a)-1)<.001;
   for(const p of data.ponds){
+    if(p.width!==undefined&&(!Number.isFinite(p.width)||p.width<.6||p.width>1.6))throw Error('Invalid brush width');
     if(p.points?(!p.points.length||!p.points.every(n=>unit(n))||typeof p.erase!=='boolean'):!unit(p))throw Error('Invalid shoreline');
   }
   if(data.path!=null&&(typeof data.path!=='string'||data.path.length!==Math.ceil(planet.land.geometry.attributes.land.count*4/3)*4))
     throw Error('Invalid path length');
   const path=data.path?new Float32Array(Uint8Array.from(atob(data.path),c=>c.charCodeAt(0)).buffer):null;
   if(path&&(!path.every(Number.isFinite)||path.length!==planet.land.geometry.attributes.land.count))throw Error('Invalid path grid');
-  const ponds=data.ponds.map(p=>p.points?{erase:p.erase,points:p.points.map(vector)}:vector(p));
+  const ponds=data.ponds.map(p=>p.points?{erase:p.erase,points:p.points.map(vector),...(p.width===undefined?{}:{width:p.width})}:vector(p));
   const terrain={ponds,path};
+  for(const [key,Type,count] of [['relief',Int16Array,reliefCount],['paint',Uint8Array,planet.land.geometry.attributes.land.count]]){
+    if(data[key]===undefined)continue;
+    if(typeof data[key]!=='string'||data[key].length!==Math.ceil(count*Type.BYTES_PER_ELEMENT/3)*4)throw Error('Invalid landscape length');
+    const values=new Type(Uint8Array.from(atob(data[key]),c=>c.charCodeAt(0)).buffer);
+    if(values.length!==count||!values.every(x=>key==='paint'?x===0||x%8>=1&&x%8<=4:x>=-720&&x<=1750))throw Error('Invalid landscape');
+    terrain[key]=values;
+  }
+  if(data.falls!==undefined){
+    if(!Array.isArray(data.falls)||data.falls.length>8||!data.falls.every(n=>unit(n)))throw Error('Invalid waterfall');
+    terrain.falls=data.falls.map(vector);
+  }
   // Reconstruct terrain-bound runs against their own world before changing the scene.
   const items=data.items.map(row=>{
     if(typeof row==='number')return planet.starter[row];
@@ -49,9 +67,9 @@ export function restore(planet,data,importing=false){
     }
     const a=planet.assets[key];
     if(!Number.isInteger(key)||!a||!unit(q,4)||point.length!==3||!point.every(Number.isFinite)||
-      Math.abs(Math.hypot(...point)-10)>1||planet.theme&&animal(a.name)&&!planet.theme.animals.includes(a.name))
+      Math.abs(Math.hypot(...point)-10)>(terrain.relief?2.6:1))
       throw Error('Invalid object');
-    return pose(id,planet.assets[key],vector(point),new Quaternion().fromArray(q));
+    return pose(id,customize(a,row[4]),vector(point),new Quaternion().fromArray(q));
   });
   if(items.some(i=>!i||!Number.isFinite(i.point.lengthSq())))throw Error('Invalid item');
   if(new Set(items.map(i=>i.id)).size!==items.length||items.some(i=>!Number.isSafeInteger(i.id)||i.id<0||i.id>=data.next))
@@ -68,27 +86,6 @@ export function restore(planet,data,importing=false){
 
 // Browser storage is scoped to this origin. The desktop host supplies an
 // isolated file store so rebuilding or moving the application keeps the saves.
-export function storage(native,report,corrupt=report){
-  const prefix='littleOrbit.v1.';
-  function read(key){
-    try{
-      const value=native?window.orbitFiles[key]:localStorage.getItem(prefix+key);
-      return value?JSON.parse(value):null;
-    }catch(error){if(error instanceof SyntaxError)corrupt(error);else report(error);return null}
-  }
-  function write(key,data){
-    try{
-      const value=JSON.stringify(data);
-      if(native){
-        window.webkit.messageHandlers.save.postMessage({key,value});
-        window.orbitFiles[key]=value;
-      }else localStorage.setItem(prefix+key,value);
-    }catch(error){report(error);return false}
-    return true;
-  }
-  return {read,write};
-}
-
 export function readView(view,report){
   const unit=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite)&&Math.abs(Math.hypot(...a)-1)<.001;
   if(view&&unit(view.orientation,4)&&unit(view.top,3)&&['Orbit','Free','X','Y','Z'].includes(view.mode)

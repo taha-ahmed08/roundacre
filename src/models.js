@@ -27,19 +27,27 @@ function unit(id,generate) {
 }
 const vec=V(),color=new T.Color();
 export const paint=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
-// HDR vertex colors distinguish the cottage glazing from painted surfaces.
+// HDR vertex colors distinguish windows and lantern glass from painted surfaces.
 export const glow={value:0};
 paint.onBeforeCompile=shader=>{
   shader.uniforms.nightGlow=glow;
   shader.fragmentShader='uniform float nightGlow;\n'+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>', `
     #include <emissivemap_fragment>
-    totalEmissiveRadiance+=step(1.35,diffuseColor.r)*vec3(.76,.326,.024)*(1.+nightGlow*1.4);
+    totalEmissiveRadiance+=step(1.35,diffuseColor.r)*vec3(.76,.326,.024)+step(1.05,diffuseColor.r)*nightGlow*vec3(1.14,.52,.075);
   `);
 };
 // Stamp the parts into one indexed mesh per batch, including a subtle baked gradient.
 export class Model {
   positions=[]; colors=[]; indices=[]; matrix=new T.Matrix4();
+  region(key,hex,draw){
+    const owner=this.current||this,offset=(owner.vertex||0)*3;
+    const regions=owner.regions??={};
+    const region=regions[key]??={color:'#'+hex.toString(16).padStart(6,'0'),ranges:[]};
+    const start=this.positions.length;
+    draw();
+    region.ranges.push([start-offset,this.positions.length-offset]);
+  }
   group(frame,draw){
     const prev=this.matrix;
     this.matrix=prev.clone().multiply(frame);

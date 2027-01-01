@@ -66,14 +66,14 @@ Enter **Edit World** from the macOS globe menu or **Edit world** in the browser.
 | Turn | Use the curved arrows or **Q** / **R** for 15° steps around the object's up axis. |
 | Delete | Select an object and use **Delete** or Backspace. |
 | Undo or redo | Use the toolbar, **⌘Z** or **⇧⌘Z**. Ctrl shortcuts also work. |
-| World | Select a season card to switch worlds. Restore Starter, Randomize and Clear World require confirmation and create one undo step. Reset View affects only the camera. |
+| World | Select a season card to switch worlds. Randomize World and Clear World require confirmation and create one undo step. Reset View affects only the camera. |
 | Exit | Escape dismisses the open panel or cancels a tool first. The Done checkmark exits directly and discards any unconfirmed preview. |
 
 ### Drag and world management
 
 A five CSS pixel threshold separates selection from movement. The press location determines which object to grab. The pointer keeps its initial offset from the surface anchor. During movement the editor updates the original vertex and normal ranges plus any animated attachment. A color ring and text show clearance. The original starter buffers remain immutable. Release commits the pose and recalculates contact shading.
 
-Clear World removes all scenery, paths and water, retaining the rolling grassy surface. Restore Starter World reinstates the active season’s populated scene. **src/generate.js** creates a fresh layout on the original terrain and path network. It samples the sphere, positions cottages beside paths facing them, reserves water for aquatic details, and groups animals, trees and flowers. Randomization uses existing asset variations and footprint validation. Undo and redo retain the actual generated layout and terrain state.
+Clear World removes all scenery, paths and water, retaining the rolling grassy surface. Randomize World replaces terrain and scenery together. Undo and redo retain the generated layout. Starter worlds remain internal for first launch.
 
 ### Scene model and constraints
 
@@ -132,7 +132,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
 | M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
-| M6 | Deferred until after v1.0 | Asset expansion |
+| M6 | M1–M8 approved | Shared Build catalogue and asset expansion |
 | M7 / M7.1 | Approved (v0.7.0) | Performance, stability, multiple displays, local weather and world generation |
 | M8 | Complete (v1.0.0) | Apple Silicon packaging and login startup for v1.0 |
 
@@ -142,7 +142,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 2. **Rotation** — Standard defaults to local yaw and screen tilt through both poles. Click ground or select an object and choose Set as Top for a new axis. Free Rotation restores trackball rotation and inertia. X, Y and Z lock screen axes. Drag vertically for X and horizontally for Y or Z. Shift + arrow keys step by 1°. Reset View restores the original axis.
 3. **Persistence** — Each season has separate layout and view records. Committed edits save immediately. View changes are debounced and flushed on exit. Browser saves use localStorage per origin (file URL support varies). The app atomically writes JSON under `~/Library/Application Support/Little Orbit`. The native check uses an isolated temporary directory. Saves reference deterministic template IDs and rebuild drawn geometry from control points. Undo history and unconfirmed previews stay in memory.
 4. **Wildlife** — Idle movement updates animal vertex ranges on every rendered frame. Timed route keyframes ease through short turns and stops. Distance traveled drives leg and hop cycles. Windmill and chimney animation functions are unchanged. Short local routes reserve space and test terrain, continuous fence rails, obstacles and other animals. Animals return to their authored locations on entering the editor. Reduced Motion disables roaming. Baked contact shading remains tied to the home point while cast shadows follow the animal.
-5. **Seasons** — A season card in World loads a separate editable layout and view. The World action row restores, clears or randomizes only that season. Summer opens first. The original source buffers remain unchanged. Summer keeps the village, terrain, lighting and vegetation, replaces two cows with horses and removes hens to satisfy the four-species limit.
+5. **Seasons** — A season card in World loads a separate editable layout and view. The World action row clears or randomizes only that season. Summer opens first. The original source buffers remain unchanged. Summer keeps the village, terrain, lighting and vegetation, replaces two cows with horses and removes hens to satisfy the four-species limit.
 
 | Season | Animals | Appearance |
 | --- | --- | --- |
@@ -172,10 +172,11 @@ The macOS menu contains only **Edit World** and **Quit RoundAcre**. Open the too
 | Category | Behaviour |
 | --- | --- |
 | Background | Space uses the approved stars at 100% density and brightness. Solid and Gradient have colour pickers. Image stores a local JPEG copy up to 2560 pixels on its long edge. The native macOS option reads a static primary-display image when available. Dynamic or inaccessible wallpapers may be unavailable or differ from the current desktop. |
-| Lighting | Day preserves the original lights. Night cools and dims the scene while increasing window emission. Automatic eases between them from 5–7 am and 5–7 pm local time. |
-| Environment | Optional rain, snow or falling leaves. Off by default. |
+| Lighting | Automatic follows local time. Sunrise, Daytime (default), Sunset and Night lock a palette. |
+| Environment | Optional weather and Follow calendar seasons are off by default. |
 | Rotation | Standard (default), Free Rotation, Vertical Only, Horizontal Only and Roll Only. The underlying per-world mode IDs are unchanged. |
-| Motion | Animal and environment switches, Pause Animation, Auto-Rotate and speed. Environmental motion includes weather, seasonal particles, windmills and smoke. |
+| Living World | Villagers, boats, animals, daytime butterflies and night fireflies. |
+| Motion | Environment switch, Pause Animation, Auto-Rotate and speed. Environmental motion includes weather, seasonal particles, windmills and smoke. |
 | Desktop | Expand to preview actual framing, use the position and scale sliders or Shift-drag and scroll. Reset View restores the opening composition. Collapse to resume object editing. |
 | World Data | Export the active season’s layout and terrain to local JSON. Import into the matching season. Validation precedes replacement and Undo reverses the import. Preferences and images stay local and separate. |
 
@@ -402,7 +403,7 @@ P4 Balanced measured 22.7%, 514 MiB and 134 mW. Memory and estimated power fell,
 
 Spring skips 1,783 redundant foliage color copies (993,336 bytes saved). All four seasonal color hashes matched. All 35 tests and native check passed including pause, click-through and suspension recovery.
 
-## v1.1.0 release candidate — build 110, awaiting release approval
+## v1.1.0 — build 110, released
 
 P1–P5 approved. No further rendering changes. The P1–P5 memory figures are process-tree MiB (bytes divided by 1,048,576), including WebKit. Earlier summaries labelled these MB in error. The Spring allocation saving is 0.95 MiB.
 
@@ -410,4 +411,84 @@ Automatic is the fallback for old or missing preferences. P4 measured 17.6% CPU,
 
 All 35 regression tests and the native check passed. Coverage includes adaptive budgets, mode persistence and reset, seasonal saves, editing, import, write failure recovery, stable paused frame count, hidden and sleep recovery and click-through. Two detected screens passed framing, selection and season sync. Physical hot-plug, primary changes, sustained multi-display performance, unplugging, system Low Power and thermal transitions, battery drain and clean-machine installation remain unverified.
 
-Reinstalled and launched the signed Apple Silicon build from Applications. All 13 saved JSON files matched their pre-install SHA-256 hashes after launch. DMG verification, ZIP integrity and both SHA-256 checks passed. Ad-hoc signed, unnotarized. No tag or publication yet.
+Reinstalled and launched the signed Apple Silicon build from Applications. All 13 saved JSON files matched their pre-install SHA-256 hashes after launch. DMG verification, ZIP integrity and both SHA-256 checks passed. Ad-hoc signed, unnotarized. Published as v1.1.0.
+
+## M6 / M1 — shared Build catalogue, approved
+
+All seasons offer the same Build choices, including all 16 seasonal species, the original Hen, pumpkins and fallen leaves. The four-species lists still govern starters and random generation. Ducks and lily pads require water. Fences and jetties remain drawing tools. Ripples remain starter scenery.
+
+**src/homestead.js** adds 15 models. Buildings includes a greenhouse, barn, gazebo, rose cottage, log cabin and fixed-span bridge. Nature includes a vegetable garden, crop field, birch, lavender and sunflower. Decorations includes a bench, picnic table, lantern and fountain. Bridges can cross water or dry paths and check clearance along the deck when turned. Seasonal finishes include changing foliage, snowy roofs and frozen fountain water.
+
+Version 1 saves keep their original per-season asset indices. Append new templates after the existing entries and keep each season’s original prefix stable. Templates build geometry on demand and share it across copies. Build caches previews per visited category. The static batch, shared material, animation clocks, suspension and performance modes remain in use.
+
+37 tests passed, covering all four catalogues, saved indices, imported objects, habitat, bridge collision and undo, seasonal generation and performance budgets. The native check passed including Winter previews, click-through, pause, lifecycle recovery and two-display sync. The reinstalled app launched with all 13 saved JSON files unchanged. No new power or dense-world benchmarks were run.
+
+## Unified catalogue M2 — approved
+
+Build searches across categories as you type. Star a tile to favourite it. The clock shows the last 12 distinct successful placements or drawing tools. Both lists persist across seasons in the separate catalogue record. Seasonal limits the view to native animals and seasonal decorations while leaving shared scenery available. Turn it off for the full catalogue. World retains the four cards and two confirmed actions, Randomize World and Clear World, with one undo step and normal seasonal autosave.
+
+The old generator reused the same four lakes, one front lane and two lot patterns. **src/generate.js** now builds editable shores and lanes in a spherical frame facing the viewer, then places homes facing roads, planting clusters, furnishings, wildlife and a secondary settlement. Six styles vary density, landmarks, road shapes, planting and open space. The cap is 760 objects. Randomize stores ten recent seeds separately, avoiding recent styles and similar combinations of style, water side and road angle. This heuristic does not compare rendered images. Saved worlds retain actual terrain and objects.
+
+[Review 12 generated worlds with their seeds](docs/generated-worlds.jpg). These are browser renders at the default orientation. To reproduce, configure the labelled season and call randomize(planet, seed).
+
+All 37 tests passed, including seeds 1–24 per season (96 worlds) covering all six styles, distinct layouts, collisions, path clearance, bridge water and land checks, species, habitat, replay and undo. Browser checks covered search, favourites, filtering, recent placement and both World actions being present. The rebuilt native check passed including previews, filtering, pause, sleep recovery and two-display sync. After reinstall and launch, all 13 existing saved files matched their pre-install hashes. Performance modes remain unchanged. Comprehensive profiling is deferred to M9.
+
+## Unified catalogue M3 — dynamic lighting and environments, approved
+
+Settings → Lighting retains the original daylight and reads older Day preferences as Daytime. Automatic interpolates through peach sunrise from 05:00–07:00 and amber sunset from 17:00–19:00 local time. These are clock windows without location access. Windows and lantern glass use the shared emissive shader. Lighting changes leave backgrounds, shadow geometry and performance budgets intact. Twilight samples run every 15 seconds. Unchanged light values leave the renderer idle. Suspension stops the clock and resume refreshes it.
+
+Settings → Environment → Follow calendar seasons is opt-in. The local calendar uses Northern Hemisphere seasons beginning March 1, June 1, September 1 and December 1. The primary renderer waits for editing to end, flushes changes and loads the independent seasonal save through the existing switch and display sync path. Manual choices remain available while editing. Turn off calendar switching to keep a different season on the wallpaper.
+
+38 tests passed. A browser check simulated a calendar boundary during editing, save restoration, idle frame stability and one paused lighting redraw without a shadow refresh. The single-display native check passed including preferences, pause, click-through and suspension recovery. The reinstalled app launched with all 16 JSON files unchanged. Physical midnight rollover and multi-display calendar switching remain unverified. Profiling remains scheduled for M9.
+
+## Unified catalogue M4 — Living Villages, approved
+
+Build → Decorations offers Villager, Gardener and Rowboat in every season. Their templates follow the existing saved asset indices. Only explicit placement adds them. Worlds allow 24 villagers and 12 boats. Boats require hull clearance and stay still on Winter ice. Settings → Living World retains the Animals preference and controls villagers, boats and optional insects. Day butterflies and night fireflies default off and follow scene lighting.
+
+Villagers prefer nearby path samples and can tend garden beds or crops, fish from shore and sit on accessible benches. Short excursions return home. The planner checks a direct route against terrain, obstacles and reserved corridors, so an obstructed destination may be skipped. Animal grazing, resting and sleep poses follow species and lighting. Activity uses the existing clock and batched vertex updates. At most one actor plans per rendered frame. Optional insects use one unlit batch near plants, capped at 12 butterflies or 24 fireflies. Editing and pause stop activity. No additional render loop or shadow pass.
+
+All 42 tests passed including saved placement across seasons, habitat, destinations, fence blocking, sleep cycles and insect limits. Browser checks covered thumbnails, search, favourites, day/night insects and pause. The single-display native check passed including suspension recovery. All 16 saved JSON files matched after reinstall and launch. Comprehensive performance measurements remain deferred to M9.
+
+## Unified catalogue M5 — advanced object customization, approved
+
+Select one prop to change its size within asset-specific limits. Cottages, barns, greenhouses and cabins also expose roof and wall colours. Reset appearance restores original colours and size if the footprint fits. Fences and jetties retain their authored dimensions. Path and water draw and erase tools each offer 60–160% width.
+
+Shift-click toggles group membership. Drag a member to move the group, Q/R to rotate around its centre, D to preview a copy, Delete to remove and Esc to cancel. Each confirmed group edit commits once. Anchors rotate together on the sphere, resampling elevations and rebuilding drawn runs. Collisions, water clearance and population limits are checked before committing. Shift-drag for Desktop adjustment remains separate.
+
+Version 1 saves and exports optionally append appearance to prop records and width to water strokes. Old records default to authored size, colours and brush width. Path width is baked into the existing distance field. Shared vertex ranges mark paintable surfaces. Batched geometry carries the tints and uniform transforms, including scaled motion, footprints and shadows. No additional wallpaper draw calls are needed.
+
+All 47 tests passed including legacy saves, import validation, customized actors, group rollback, drawn structures, undo, brush widths and 96 seeded worlds. The browser check covered contextual controls, group edits and width changes. Single-display native checks passed. The reinstalled app launched with all 16 saved JSON files unchanged. Comprehensive benchmarks remain deferred to M9.
+
+## Unified catalogue M6 — advanced landscaping, approved
+
+Build → Terrain adds Raise, Lower, Smooth and Flatten with adjustable size and strength. Repeat strokes for taller peaks or deeper valleys. Flatten samples the starting height. Grass paint restores the original grass. Dirt, Sand, Stone and seasonal Blossom, Clover, Leaves or Snow tint the existing vertices beneath paths. Click Waterfall on a high bank near water to add a static cascade. Click near its source again to remove it.
+
+The original 37,446 terrain vertices and triangle indices stay fixed. A shared 9,602-point cube lattice samples radial offsets from −0.72 to +1.75 world units with shared seam values. Water keeps its original level and elevation fades near banks. Up to eight static waterfall sources share one optional mesh without casting shadows. They need a short downhill route into water and disappear if the bank becomes unsuitable. There is no flow simulation or stacked water levels.
+
+Brush previews update the touched region. On release one undo entry captures the terrain and resampled props and runs. Steep foundation changes revert. Ground travel checks slopes and interpolates route normals. Existing paths follow the surface. Seeded generation adds ridges, valleys, rocky outcrops and painted shores, reducing relief if placement checks fail. Version 1 saves optionally include bounded height and paint buffers and waterfall anchors. Unedited worlds retain their previous format. No continuous terrain rebuilds or performance mode changes.
+
+52 tests passed including seams, poles, bounds, cancellation, slope rejection, paint and elevation imports, object and fence heights, water level, cascades and seeded variation. Browser brush and undo checks and single-display native recovery checks passed. Reinstalled and launched with all 16 saved JSON files unchanged. Comprehensive performance measurements remain deferred to M9.
+
+## Unified catalogue M7 — Personal World Gallery, approved
+
+World shows saved worlds for the selected season. New starts empty. Rename retains the save ID. Duplicate copies the current layout and view. Delete requires confirmation and creates an empty replacement if the last world in a season is deleted. Clear, Randomize, undo and single-world import/export operate on the current world. Calendar changes return to each season’s last selection.
+
+The shared version 1 gallery index in `src/gallery.js` stores names, stable IDs, active season and per-season selections. Legacy seasonal IDs reuse existing saves, backups and views in place. Changes flush edits before switching and persist new records before publishing the index. The gallery has its own fallback index. World files retain the existing v1 schema. The storage adapter in `src/saves.js` separates browser storage from native disk access. Only the selected world and recovery record are fetched on demand. Opening the gallery caches a 112 px preview of the active scene when needed. No additional render loop or website.
+
+Validation passed with 54 Node tests, an isolated Chrome gallery walkthrough and native `--check` including duplicate/delete, seasonal switching, write failure, recovery and suspension. Rebuilt and reinstalled the signed app. All 16 existing JSON files matched their prelaunch SHA-256 hashes. Comprehensive benchmarking remains scheduled for M9.
+
+## Unified catalogue M8 — static web app, approved
+
+Run `npm ci` then `npm run build:web` and serve `dist/web` over HTTP(S). Only the self-contained index is hosted. WebGL 2 is required. The offline browser build (`npm run build`) and Mac build (`bash macos/build.sh`) bundle the same src/main.js, assets, editor and gallery. Shared changes ship on the next respective build. The native app retains its separate signing and installation workflow.
+
+src/platform.js handles host messages, persistence and export. Browser viewing supports performance modes and suspends on hidden tabs. Hardware power signals, display selection, wallpaper access and login controls remain native. Browser worlds, backups, previews and settings use localStorage per origin and browser profile, subject to quota and site-data clearing. Use World Data export/import in the matching season to transfer between Mac, preview and production. No cloud sync, backend or account required.
+
+Vercel Hobby project round-acre/roundacre connects to taha-ahmed08/roundacre. Feature pushes build previews. Production tracks main.
+
+Checks passed for 54 existing Node tests plus the browser storage test, Chrome gallery, export/import, undo and corrupt-save recovery on reload, native --check and reinstall. All 16 installed JSON records were byte-identical after launch. M9 benchmarking remains deferred.
+
+## M10 — RoundAcre 2.0.0, Mac build 200 and web
+
+[Website](https://roundacre.vercel.app/) · [Release](https://github.com/taha-ahmed08/roundacre/releases/tag/v2.0.0). Shared M1–M8 validation carries forward. M9 comprehensive performance benchmarking remains deferred.
+
+For each release update package.json, package-lock.json and the plist marketing version together, increment the Mac build number and regenerate index.html. The browser title uses the package version and native builds check version agreement. Test the shared engine on the feature preview and Mac. After approval merge into main for automatic Vercel production. Package the same revision with bash macos/package.sh, tag it and publish the DMG, ZIP, SHA256SUMS and notes. Verify the public site, latest-release link and downloaded hashes. Keep bundle identity and the legacy data directory unchanged.

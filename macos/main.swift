@@ -84,6 +84,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             w.delegate = self
             v.navigationDelegate = self
             v.configuration.userContentController.add(self,name:"desktopImage")
+            v.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "worldRead")
             installSaves(v,key)
             w.orderFrontRegardless()
             let url = Bundle.main.url(forResource:"wallpaper",withExtension:"html")!
@@ -99,7 +100,10 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         var saved = [String:String]()
         let urls = (try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         for url in urls where url.pathExtension == "json" {
-            saved[url.deletingPathExtension().lastPathComponent] = try? String(contentsOf: url, encoding: .utf8)
+            let key = url.deletingPathExtension().lastPathComponent
+            if mirror != nil && key.hasPrefix("thumb-") { continue }
+            if worldID(key) || (key.hasSuffix("-backup") && worldID(String(key.dropLast(7)))) { continue }
+            saved[key] = try? String(contentsOf: url, encoding: .utf8)
         }
         if !testing && saved["settings"] == nil {
             let defaults = UserDefaults.standard
@@ -178,6 +182,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         web.configuration.userContentController.add(self, name: "finish")
         web.configuration.userContentController.add(self, name: "save")
         web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "worldSave")
+        web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "worldRead")
         installSaves()
         web.underPageBackgroundColor = .black
         resize()
@@ -266,18 +271,50 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
         decisionHandler(allowed ? .allow : .cancel)
     }
+    private func worldID(_ key:String)->Bool {
+        seasons.contains(key) || key.range(of:"^(Spring|Summer|Autumn|Winter)-[0-9a-f]{32}\\z",options:.regularExpression) != nil
+    }
     func authorized(_ message: WKScriptMessage) -> Bool {
         message.frameInfo.isMainFrame && message.frameInfo.request.url == page
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?,String?) -> Void) {
-        guard authorized(message), message.webView === web, message.name == "worldSave",
+        guard authorized(message) else { replyHandler(nil,"Unauthorized");return }
+        if message.name == "worldRead", let id = message.body as? String, worldID(id) {
+            var records = [String:String]()
+            do {
+                for key in [id,id+"-backup"] {
+                    let url = directory.appendingPathComponent(key+".json")
+                    if FileManager.default.fileExists(atPath:url.path) {
+                        records[key] = try String(contentsOf:url,encoding:.utf8)
+                    }
+                }
+                replyHandler(records,nil)
+            } catch { replyHandler(nil,"Could not read world") }
+            return
+        }
+        guard message.webView === web, message.name == "worldSave",
               let body = message.body as? [String:Any], let key = body["key"] as? String,
-              seasons.contains(key), let value = body["value"] as? String else {
+              worldID(key) || key == "gallery" else {
             replyHandler(nil,"Invalid world request"); return
         }
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let files = FileManager.default
+            try files.createDirectory(at:directory,withIntermediateDirectories:true)
+            if body["remove"] as? Bool == true, worldID(key) {
+                let data = try Data(contentsOf:directory.appendingPathComponent("gallery.json"))
+                guard let index = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+                      let entries = index["entries"] as? [[String:Any]],
+                      !entries.contains(where: { $0["id"] as? String == key }) else {
+                    replyHandler(nil,"World still in gallery");return
+                }
+                for file in [key,key+"-backup","view-"+key,"thumb-"+key] {
+                    let url = directory.appendingPathComponent(file+".json")
+                    if files.fileExists(atPath:url.path){try files.removeItem(at:url)}
+                }
+                replyHandler(true,nil);return
+            }
+            guard let value = body["value"] as? String else { replyHandler(nil,"Missing record");return }
             // The renderer provides the last successfully restored or acknowledged
             // record. Never promote a damaged primary over its good backup.
             if let previous = body["previous"] as? String {
@@ -305,14 +342,14 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         if message.name == "exportWorld", worldMode, let data = message.body as? String { exportWorld(data); return }
         if message.name == "finish" { if worldMode { wallpaper() }; return }
         guard let body = message.body as? [String:String], let key = body["key"],
-              let value = body["value"], ["settings","display","active","image"].contains(key) || seasons.contains(where: { key == "view-"+$0 }) else { return }
+              let value = body["value"], ["settings","display","active","image","catalogue","layouts"].contains(key) || (key.hasPrefix("view-") && worldID(String(key.dropFirst(5)))) || (key.hasPrefix("thumb-") && worldID(String(key.dropFirst(6)))) else { return }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data(value.utf8).write(to: directory.appendingPathComponent(key + ".json"), options: .atomic)
             if key == "display", let choice = try? JSONDecoder().decode(String.self,from:Data(value.utf8)) {
                 display = choice
                 layoutScreens()
-            } else {
+            } else if !key.hasPrefix("thumb-") {
                 broadcast(key,value)
             }
         } catch { web.evaluateJavaScript("orbit.saveError()") }
@@ -410,6 +447,15 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         webView.reload()
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.callAsyncJavaScript("await window.orbitReady; return typeof orbit === 'object' && !!document.querySelector('#planet').getContext('webgl2')",arguments:[:],in:nil,in:.page) { result in
+            guard (try? result.get() as? Bool) == true else {
+                if self.testing { print("Startup failed",result);exit(1) }
+                return
+            }
+            self.rendererReady(webView)
+        }
+    }
+    func rendererReady(_ webView:WKWebView) {
         if webView !== web {
             guard let id = mirrors.first(where:{$0.value.contentView === webView})?.key else { return }
             mirrors[id]?.powerState = nil
@@ -418,20 +464,13 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
             power()
             return
         }
-        web.evaluateJavaScript("typeof orbit === 'object' && !!document.querySelector('#planet').getContext('webgl2')") { result, error in
-            guard result as? Bool == true else {
-                self.window.orderOut(nil)
-                if self.testing { exit(1) }
-                return
-            }
-            self.lastPower = nil
-            self.ready = true
-            self.editWorld.isEnabled = true
-            self.power()
-            if self.profiling { self.profile() }
-            else if self.testing { self.check() }
-            else { self.handleLaunch(.standard) }
-        }
+        lastPower = nil
+        ready = true
+        editWorld.isEnabled = true
+        power()
+        if profiling { profile() }
+        else if testing { check() }
+        else { handleLaunch(.standard) }
     }
     func profile(_ step: Int = 0) {
         let names = ["Wallpaper", "Editor", "Eco", NSScreen.screens.count > 1 ? "AllDisplays" : "SimulatedMirror"]
@@ -468,13 +507,40 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
     var restoringTestWorld = false
     func checkSeasonReload() {
+        web.callAsyncJavaScript("""
+          const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
+          const $=selector=>document.querySelector(selector);
+          async function change(action,name){
+            click('World');
+            $('#gallery-actions [data-action='+action+']').click();
+            const dialog=$('#gallery-dialog');
+            const done=new Promise(resolve=>dialog.addEventListener('close',()=>resolve(),{once:true}));
+            if(name)$('#world-name').value=name;
+            $('#gallery-ok').click();
+            await done;
+            return await orbit.settled();
+          }
+          if(!await change('duplicate','Gallery check'))return false;
+          if(!await change('delete'))return false;
+          click('World');
+          if($('#world-list').children.length!==1||!$('#world-list img').src.startsWith('data:image/'))return false;
+          click('Winter');
+          return await orbit.settled()
+        """,arguments:[:],in:nil,in:.page) { result in
+            guard (try? result.get() as? Bool) == true else { print("Gallery or Winter failed",result);exit(1) }
+            let names = try! FileManager.default.contentsOfDirectory(atPath:self.directory.path)
+            precondition(!names.contains(where:{$0.contains("Summer-")}))
+            print("Gallery duplicate, delete and seasonal switch passed")
+            self.forceSaveFailure()
+        }
+    }
+    func forceSaveFailure() {
         // A directory at the destination forces an actual atomic write failure.
         let url = directory.appendingPathComponent("Winter.json")
         try! FileManager.default.createDirectory(at:url,withIntermediateDirectories:true)
         web.evaluateJavaScript("""
         (()=>{
           const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
-          click('World');click('Winter');
           click('World');click('Clear World');click('Confirm');
           const mode=document.querySelector('#rotation');
           mode.value='Z';mode.dispatchEvent(new Event('change'));
@@ -497,9 +563,9 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
     func checkRetry(_ url:URL) {
         web.callAsyncJavaScript("""
-            if(!await orbit.flush() || !JSON.parse(orbitFiles.Winter).blank)return false;
+            if(!await orbit.flush() || !JSON.parse((await webkit.messageHandlers.worldRead.postMessage('Winter')).Winter).blank)return false;
             document.querySelector('#undo').click();
-            return await orbit.flush() && !JSON.parse(orbitFiles.Winter).blank;
+            return await orbit.flush() && !JSON.parse((await webkit.messageHandlers.worldRead.postMessage('Winter')).Winter).blank;
             """, arguments:[:],in:nil,in:.page) { result in
             let backup = self.directory.appendingPathComponent("Winter-backup.json")
             guard (try? result.get() as? Bool) == true,
@@ -552,15 +618,19 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                   let save = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
                   save["blank"] as? Bool == true else { print("Recovery failed"); exit(1) }
             print("Write failure, retry, backup rotation and automatic recovery passed")
-            self.web.evaluateJavaScript("""
-            (()=>{const c=document.querySelector('#planet'), gl=c.getContext('webgl2');
+            self.web.callAsyncJavaScript("""
+            return await (async()=>{const c=document.querySelector('#planet'), gl=c.getContext('webgl2');
             if(document.querySelector('#rotation').value!=='Z')return null;
             document.querySelector('#settings').click();
-            if(document.querySelectorAll('#prefs details').length!==8 ||
+            if(document.querySelectorAll('#prefs details').length!==9 ||
                document.querySelector('#quality').value!=='Battery Saver' ||
                document.querySelector('#rotation').closest('details').querySelector('summary').textContent!=='Rotation' ||
                document.querySelector('#space').children.length!==0 ||
                document.querySelector('#lighting').value!=='Night' ||
+               [...document.querySelector('#lighting').options].map(o=>o.value).join(',')!=='Automatic,Sunrise,Daytime,Sunset,Night' ||
+               document.querySelector('#calendar').checked ||
+               !document.querySelector('#villagers').checked || !document.querySelector('#boats').checked ||
+               document.querySelector('#fireflies').checked || document.querySelector('#butterflies').checked ||
                !orbit.weather ||
                document.querySelector('#background').value!=='Gradient')return null;
             document.querySelector('#defaults').click();
@@ -577,16 +647,27 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                 return [...document.querySelectorAll('#tiles img')].filter(img=>img.src.startsWith('data:image/png') && img.src.length>500).length;
             });
             tabs[2].click();
-            if([...document.querySelectorAll('#tiles button')].map(b=>b.title).join(',')!=='Reindeer,Polar bear,Penguin,Arctic fox')return null;
+            if([...document.querySelectorAll('#tiles .asset')].map(b=>b.title).join(',')!=='Rabbit,Butterfly,Chick,Bee,Cow,Sheep,Duck,Horse,Fox,Squirrel,Hedgehog,Owl,Reindeer,Polar bear,Penguin,Arctic fox,Hen')return null;
+            const search=document.querySelector('#search-assets');
+            search.value='fox';search.dispatchEvent(new Event('input'));
+            const matches=()=>[...document.querySelectorAll('#tiles .asset')].map(b=>b.title).join(',');
+            if(matches()!=='Fox,Arctic fox')return null;
+            document.querySelector('#tiles .star').click();
+            document.querySelector('#favourites').click();
+            if(matches()!=='Fox')return null;
+            document.querySelector('#seasonal').click();
+            if(matches()!=='')return null;
+            document.querySelector('#seasonal').click();
             orbit.escape();
             const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
-            click('World');click('Summer');
+            click('World');click('Summer');await orbit.settled();
             if(document.querySelector('#save-error').hidden||document.querySelector('#rotation').value!=='Orbit')return null;
             if(tabs.length!==5 || previews.some(count=>count<3))return null;
             return [c.width,c.height,gl.getError(),getComputedStyle(document.querySelector('header')).display,
                     getComputedStyle(document.querySelector('footer')).display,
                     getComputedStyle(document.querySelector('#workbench')).display]})()
-            """) { value, error in
+            """,arguments:[:],in:nil,in:.page) { result in
+                let value = try? result.get()
                 print("Renderer", value ?? "failed")
                 guard let a = value as? [Any], (a[0] as? Int ?? 0)>300, a[2] as? Int == 0,
                       a[3] as? String == "none", a[4] as? String == "none", a[5] as? String == "flex" else { exit(1) }

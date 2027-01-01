@@ -33,8 +33,10 @@ export function village(m,claim){
     shade(n,3.56*size,.88);claim(n,size*2.57);
     m.group(frame,()=>{
       const wall=palette===red?0xffebbd:0xffd78c;
-      m.box(wall,0,.83,0,3.9,2.59,3.22);
-      m.box(wall,0,2.11,0,2.75,2.75,3.21,0,0,pi/4);
+      m.region('walls',wall,()=>{
+        m.box(wall,0,.83,0,3.9,2.59,3.22);
+        m.box(wall,0,2.11,0,2.75,2.75,3.21,0,0,pi/4);
+      });
       m.box(slate,0,-.345,0,4.02,.97,3.36);
       for(const j of [-1,1]){
         for(const k of [-1,1])m.box(oak,1.9*j,1.09,1.58*k,.17,2.16,.17);
@@ -55,17 +57,19 @@ export function village(m,claim){
         }
         m.group(transform(0,4.1,0,0,0,-j*pi/4),()=>{
           m.box(wood,1.645*j,0,0,3.46,.24,4);
-          for(let k=0;k<5;k++){
-            const tiles=(k%2)?9:8;
-            for(let i=0;i<tiles;i++){
-              const w=4.14/tiles;
-              m.box(pick(palette),j*(.35+.68*k),.212,rnd(-.018,.018)+(i+.5)*w-2.07,.765,.165,w-.008,0,0,j*.073);
+          m.region('roof',palette[0],()=>{
+            for(let k=0;k<5;k++){
+              const tiles=(k%2)?9:8;
+              for(let i=0;i<tiles;i++){
+                const w=4.14/tiles;
+                m.box(pick(palette),j*(.35+.68*k),.212,rnd(-.018,.018)+(i+.5)*w-2.07,.765,.165,w-.008,0,0,j*.073);
+              }
             }
-          }
+          });
           for(const k of [-1,1])m.box(0xffcf8e,1.675*j,.033,2.022*k,3.49,.132,.109);
         });
       }
-      m.tube(palette[1],0,4.328,0,.196,.196,4.26,8,pi/2);
+      m.region('roof',palette[0],()=>m.tube(palette[1],0,4.328,0,.196,.196,4.26,8,pi/2));
       door(1.62);
       m.box(0xb64c33,.99,3.97,-.9,.68,1.91,.7);
       for(const h of [3.87,4.25,4.58])m.box(0xed8d59,1.15,h,-.535,.29,.142,.032);

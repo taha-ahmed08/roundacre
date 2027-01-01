@@ -38,3 +38,6 @@ secrets/
 *.pfx
 *.jks
 credentials.json
+
+# Vercel project link
+.vercel/

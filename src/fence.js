@@ -1,5 +1,5 @@
 import {Model,basis,V,pi} from './models.js';
-import {height,waterDistance} from './terrain.js';
+import {groundHeight} from './terrain.js';
 
 // Follow the sampled arc at roughly one post per world unit, retaining corners.
 export function fenceRun(planet,line){
@@ -19,7 +19,7 @@ export function fenceRun(planet,line){
   const m=new Model(),centers=[],shadows=[];
   let previous;
   for(const n of posts){
-    const h=height(n,waterDistance(n,planet.blank,planet.terrain.ponds));
+    const h=groundHeight(planet,n);
     const point=n.clone().multiplyScalar(h);
     if(previous){
       for(const y of [.24,.65]){
@@ -63,10 +63,10 @@ export function boardwalk(planet,line){
     if(dir.lengthSq()<1e-10)dir.subVectors(n,nodes[i-1]);
     const side=V().crossVectors(n,dir).normalize();
     // Keep the uphill edge above the bank when following a shoreline.
-    let h=height(n,waterDistance(n,planet.blank,planet.terrain.ponds));
+    let h=groundHeight(planet,n);
     for(const sign of [-1,1]){
       const rim=n.clone().addScaledVector(side,.045*sign).normalize();
-      h=Math.max(h,height(rim,waterDistance(rim,planet.blank,planet.terrain.ponds))-.09);
+      h=Math.max(h,groundHeight(planet,rim)-.09);
     }
     const c=n.clone().multiplyScalar(h+.19);
     const edge=[-1,1].map(k=>c.clone().addScaledVector(side,k*.45));

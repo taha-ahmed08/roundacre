@@ -1,15 +1,27 @@
+import {native,post,exportWorld} from './platform.js';
 import {modes} from './pacing.js';
 import {effects} from './space.js';
 import {serialize,restore,readImport} from './saves.js';
 
 export const defaults={quality:modes[0],background:'Space',color:'#172742',end:'#563f69',density:100,brightness:100,
   shooting:true,twinkle:true,planets:false,nebula:false,
-  lighting:'Day',weather:'Off',animals:true,environment:true,pause:false,auto:false,speed:'Slow'};
-export function darkness(mode,date=new Date()){
-  if(mode!=='Automatic')return mode==='Night'?1:0;
+  villagers:true,boats:true,butterflies:false,fireflies:false,
+  lighting:'Daytime',calendar:false,weather:'Off',animals:true,environment:true,pause:false,auto:false,speed:'Slow'};
+export const lightingModes=['Automatic','Sunrise','Daytime','Sunset','Night'];
+export function calendarSeason(date=new Date()){
+  return ['Winter','Spring','Summer','Autumn'][Math.floor((date.getMonth()+1)/3)%4];
+}
+
+// Darkness plus two independent colour weights. The twilight accents fade
+// to zero at both ends so the cycle joins the exact day and night palettes.
+export function lightingAt(mode,date=new Date()){
   const h=date.getHours()+date.getMinutes()/60+date.getSeconds()/3600;
-  const x=Math.min(1,Math.max(0,(Math.abs(h-12)-5)/2));
-  return x*x*(3-2*x);
+  const x=Math.max(0,Math.min(1,(Math.abs(h-12)-5)/2));
+  const night=mode==='Automatic'?x*x*(3-2*x):
+    mode==='Night'?1:mode==='Sunrise'||mode==='Sunset'?.5:0;
+  const warmth=4*night*(1-night);
+  const morning=mode==='Automatic'?h<12:mode==='Sunrise';
+  return [night,morning?warmth:0,morning?0:warmth];
 }
 
 export function settings(p,store,planet,api){
@@ -29,7 +41,7 @@ export function settings(p,store,planet,api){
     return [...sections.children].find(d=>d.open&&d.firstChild.textContent===title);
   }
   function preview(){
-    const next=!panel.hidden&&!!groupOpen('Desktop');
+    const next=!panel.hidden&&!!groupOpen(native?'Desktop':'View');
     if(next!==adjusting){adjusting=next;api.preview(next)}
     sync();
   }
@@ -76,7 +88,7 @@ export function settings(p,store,planet,api){
     return button(label,()=>picker.click());
   }
   section('Background');
-  field('background','Style',['Space','Solid','Gradient','Image',...(WALLPAPER?['macOS wallpaper']:[])]);
+  field('background','Style',['Space','Solid','Gradient','Image',...(native?['macOS wallpaper']:[])]);
   field('color','Colour','color');field('end','Second colour','color');
   const upload=file('Choose image…','image/png,image/jpeg,image/webp',async f=>{
     const image=new Image();image.src=URL.createObjectURL(f);
@@ -90,40 +102,43 @@ export function settings(p,store,planet,api){
   });
   field('density','Star density',200);field('brightness','Brightness',200);
   for(const [id,label] of Object.entries(effects))field(id,label);
-  section('Lighting');field('lighting','Light',['Day','Night','Automatic']);
-  section('Environment');field('weather','Weather',['Off','Rain','Snow','Falling leaves']);
+  section('Lighting');field('lighting','Light',lightingModes);
+  section('Environment');
+  field('calendar','Follow calendar seasons');
+  field('weather','Weather',['Off','Rain','Snow','Falling leaves']);
   section('Rotation');group.append($('rotation-row'));
-  section('Motion');field('animals','Animals');field('environment','Environment');
+  section('Living World');
+  field('villagers','Villagers');field('boats','Boats');field('animals','Animals');
+  field('butterflies','Day butterflies');field('fireflies','Night fireflies');
+  section('Motion');field('environment','Environment');
   field('pause','Pause Animation');field('auto','Auto-Rotate');field('speed','Rotation Speed',['Slow','Normal','Fast']);
-  if(WALLPAPER){section('Performance');field('quality','Wallpaper',modes)}
-  section('Desktop');
-  const displays=WALLPAPER&&!window.replica?displayControls(group,store,api):null;
+  section('Performance');field('quality',native?'Wallpaper':'Viewing',modes)
+  section(native?'Desktop':'View');
+  const displays=native&&!window.replica?displayControls(group,store,api):null;
   group.insertAdjacentHTML('beforeend','<small>Shift-drag to move · Drag to rotate · Scroll to scale</small>');
   field('cx','Horizontal',100);field('cy','Vertical',100);field('scale','Scale',320);
-  if(WALLPAPER&&!window.replica){
+  if(native&&!window.replica){
     const row=document.createElement('label');
     row.innerHTML='Launch at Login<input type="checkbox" id="login" disabled>';
     group.append(row);
     const login=$('login');
     login.onchange=()=>{
       login.disabled=true;
-      window.webkit.messageHandlers.login.postMessage(login.checked);
+      post('login',login.checked);
     };
-    panel.addEventListener('show',()=>window.webkit.messageHandlers.login.postMessage(null));
+    panel.addEventListener('show',()=>post('login',null));
   }
   button('Reset View',()=>{api.reset();sync()});
   section('World Data');
-  group.insertAdjacentHTML('beforeend','<small>Import replaces the active season. Undo restores your previous layout.</small>');
+  group.insertAdjacentHTML('beforeend','<small>Import replaces the active world. Undo restores your previous layout.</small>');
   button('Export…',()=>{
     const text=JSON.stringify({season:api.season(),world:serialize(planet)});
-    if(WALLPAPER)window.webkit.messageHandlers.exportWorld.postMessage(text);
-    else{
-      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
-      a.download='RoundAcre '+api.season()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-    }
+    exportWorld(api.season(),text);
   });
   file('Import…','.json,application/json',async f=>{
+    const target=api.worldId();
     const data=await readImport(f);
+    if(!target||target!==api.worldId())throw Error('World changed during import');
     if(data.season!==api.season())throw Error('Choose the matching season first.');
     restore(planet,data.world,true);api.imported();$('notice').textContent='Imported';
   });
@@ -138,10 +153,10 @@ export function readSettings(saved,report){
   const result={...defaults};
   if(saved==null)return result;
   const choices={quality:modes,background:['Space','Solid','Gradient','Image','macOS wallpaper'],
-    lighting:['Day','Night','Automatic'],weather:['Off','Rain','Snow','Falling leaves'],speed:['Slow','Normal','Fast']};
+    lighting:lightingModes,weather:['Off','Rain','Snow','Falling leaves'],speed:['Slow','Normal','Fast']};
   for(const key of Object.keys(defaults)){
     if(!Object.hasOwn(saved,key))continue;
-    const value=saved[key];
+    const value=key==='lighting'&&saved[key]==='Day'?'Daytime':saved[key];
     const valid=choices[key]?choices[key].includes(value):
       typeof defaults[key]==='boolean'?typeof value==='boolean':
       typeof defaults[key]==='number'?Number.isFinite(value)&&value>=0&&value<=200:

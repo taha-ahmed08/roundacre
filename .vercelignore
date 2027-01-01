@@ -1,0 +1,11 @@
+.env*
+.git
+.DS_Store
+node_modules
+build/
+dist/
+docs/
+macos/
+tests/
+index.html
+*.md
