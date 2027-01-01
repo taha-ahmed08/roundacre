@@ -1,6 +1,5 @@
 import {Quaternion} from 'three';
 import {V} from './models.js';
-import {animal} from './life.js';
 import {pose} from './world.js';
 
 const vector=a=>V().fromArray(a);
@@ -49,7 +48,7 @@ export function restore(planet,data,importing=false){
     }
     const a=planet.assets[key];
     if(!Number.isInteger(key)||!a||!unit(q,4)||point.length!==3||!point.every(Number.isFinite)||
-      Math.abs(Math.hypot(...point)-10)>1||planet.theme&&animal(a.name)&&!planet.theme.animals.includes(a.name))
+      Math.abs(Math.hypot(...point)-10)>1)
       throw Error('Invalid object');
     return pose(id,planet.assets[key],vector(point),new Quaternion().fromArray(q));
   });

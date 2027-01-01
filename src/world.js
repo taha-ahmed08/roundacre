@@ -4,7 +4,8 @@ import {height,ground,patches,waterDistance,pondBank} from './terrain.js';
 import {village} from './village.js';
 import {fenceRun,boardwalk} from './fence.js';
 import {seasons,seasonalAssets,replacement,atmosphere} from './seasons.js';
-import {life,animal} from './life.js';
+import {footprints} from './homestead.js';
+import {life} from './life.js';
 import {farm} from './animals.js';
 import {garden} from './garden.js';
 
@@ -51,7 +52,7 @@ export function clearance(item,n){
     return Math.hypot(Math.max(0,Math.abs(local.x)-(name==='Jetty'?.46:2.01*s)),
       Math.max(0,Math.abs(local.z)-(name==='Jetty'?1:1.68*s)));
   }
-  const r=['Tree','Apple tree','Cherry tree','Pine'].includes(name)?radius*.26:
+  const r=['Tree','Apple tree','Cherry tree','Pine','Birch'].includes(name)?radius*.26:
     name==='Windmill'?radius*.95:radius;
   let d=Infinity;
   for(const c of item.centers)d=Math.min(d,Math.max(0,2-2*c.dot(n)/c.length()));
@@ -63,6 +64,10 @@ export function pose(id,asset,point=asset.origin,orientation=new T.Quaternion())
   const up=asset.up.clone().applyQuaternion(orientation);
   const shadows=point===asset.origin&&asset.name!=='Fence'?asset.shadows:asset.shadows.map(p=>({...p,n:p.n.clone().multiplyScalar(height(p.n)).applyMatrix4(matrix).normalize()}));
   const centers=[point];
+  if(asset.name==='Bridge'){
+    const along=V(0,0,1).applyMatrix4(basis(asset.up)).applyQuaternion(orientation);
+    for(const step of [-3,-2,-1,1,2,3])centers.push(point.clone().addScaledVector(along,step*.49));
+  }
   if(asset.name==='Jetty'&&!asset.line){
     const frame=basis(asset.up,1.02,1,asset.origin.length()+.19).premultiply(matrix);
     centers.length=0;
@@ -94,13 +99,13 @@ export function collision(candidate,items){
   // In-place turns preserve circular footprints, even for closely spaced
   // objects in the authored starter scene. Fences sweep an arc and must recheck.
   const prior=items.find(i=>i.id===candidate.id);
-  if(prior?.point===candidate.point&&a.name!=='Fence')return null;
+  if(prior?.point===candidate.point&&!['Fence','Bridge'].includes(a.name))return null;
   for(const other of items){
     if(other.id===candidate.id)continue;
     const b=other.asset;
     // Ground cover may grow beneath larger scenery. Prevent stacking copies.
     if(detail.has(b.name)&&a.name!==b.name)continue;
-    if(detail.has(a.name)&&a.name!==b.name&&b.name!=='Cottage'&&b.name!=='Windmill')continue;
+    if(detail.has(a.name)&&a.name!==b.name&&b.name!=='Cottage'&&b.name!=='Windmill'&&!footprints[b.name])continue;
     const limit=(a.radius+b.radius)**2;
     for(const p of candidate.centers)for(const q of other.centers)
       if(p.distanceToSquared(q)<limit)return other;
@@ -278,8 +283,8 @@ export class Planet {
     if((fence||path)&&waterDistance(n,this.blank,this.terrain.ponds)<(path?.66:.32))return 'Too close to water';
     for(const item of this.items){
       const {name}=item.asset;
-      if(detail.has(name)||fence&&name==='Fence'||jetty&&name==='Jetty')continue;
-      if(path&&!['Cottage','Windmill','Tree','Pine','Apple tree','Cherry tree','Rock'].includes(name))continue;
+      if(detail.has(name)||name==='Bridge'&&(path||tool==='Water')||fence&&name==='Fence'||jetty&&name==='Jetty')continue;
+      if(path&&!footprints[name]&&!['Cottage','Windmill','Tree','Pine','Apple tree','Cherry tree','Rock'].includes(name))continue;
       if(!erase&&!jetty&&['Duck','Lily pad'].includes(name))continue;
       if(erase&&!['Duck','Lily pad','Jetty','Reeds'].includes(name))continue;
       const margin=path?.23:fence?.14:jetty?.46:erase?1:1.39;
@@ -348,14 +353,13 @@ export class Planet {
   }
   issue(candidate){
     const {name,radius}=candidate.asset;
-    if(this.theme&&animal(name)&&!this.theme.animals.includes(name))return 'Different season';
     if(name==='Ripple'||['Fence','Jetty'].includes(name)&&!this.items.some(i=>i.id===candidate.id))return 'Use a drawing tool';
     const aquatic=['Duck','Lily pad'].includes(name);
     for(const p of candidate.centers){
       const d=waterDistance(p.clone().normalize(),this.blank,this.terrain.ponds);
       if(aquatic&&d> -radius*.7)return 'Needs water';
       const clearance=name==='Cottage'?radius*1.18+.28:radius+.05;
-      if(!aquatic&&!['Jetty','Reeds'].includes(name)&&d<clearance)return 'Too close to water';
+      if(!aquatic&&!['Jetty','Reeds','Bridge'].includes(name)&&d<clearance)return 'Too close to water';
       if(name==='Jetty'&&Math.abs(d)>1)return 'Needs a shoreline';
     }
     const other=collision(candidate,this.items);

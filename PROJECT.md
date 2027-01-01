@@ -132,7 +132,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
 | M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
-| M6 | Deferred until after v1.0 | Asset expansion |
+| M6 | Awaiting approval | Shared Build catalogue and asset expansion |
 | M7 / M7.1 | Approved (v0.7.0) | Performance, stability, multiple displays, local weather and world generation |
 | M8 | Complete (v1.0.0) | Apple Silicon packaging and login startup for v1.0 |
 
@@ -402,7 +402,7 @@ P4 Balanced measured 22.7%, 514 MiB and 134 mW. Memory and estimated power fell,
 
 Spring skips 1,783 redundant foliage color copies (993,336 bytes saved). All four seasonal color hashes matched. All 35 tests and native check passed including pause, click-through and suspension recovery.
 
-## v1.1.0 release candidate — build 110, awaiting release approval
+## v1.1.0 — build 110, released
 
 P1–P5 approved. No further rendering changes. The P1–P5 memory figures are process-tree MiB (bytes divided by 1,048,576), including WebKit. Earlier summaries labelled these MB in error. The Spring allocation saving is 0.95 MiB.
 
@@ -410,4 +410,14 @@ Automatic is the fallback for old or missing preferences. P4 measured 17.6% CPU,
 
 All 35 regression tests and the native check passed. Coverage includes adaptive budgets, mode persistence and reset, seasonal saves, editing, import, write failure recovery, stable paused frame count, hidden and sleep recovery and click-through. Two detected screens passed framing, selection and season sync. Physical hot-plug, primary changes, sustained multi-display performance, unplugging, system Low Power and thermal transitions, battery drain and clean-machine installation remain unverified.
 
-Reinstalled and launched the signed Apple Silicon build from Applications. All 13 saved JSON files matched their pre-install SHA-256 hashes after launch. DMG verification, ZIP integrity and both SHA-256 checks passed. Ad-hoc signed, unnotarized. No tag or publication yet.
+Reinstalled and launched the signed Apple Silicon build from Applications. All 13 saved JSON files matched their pre-install SHA-256 hashes after launch. DMG verification, ZIP integrity and both SHA-256 checks passed. Ad-hoc signed, unnotarized. Published as v1.1.0.
+
+## M6 — shared Build catalogue, pending approval
+
+All seasons offer the same Build choices, including all 16 seasonal species, the original Hen, pumpkins and fallen leaves. The four-species lists still govern starters and random generation. Ducks and lily pads require water. Fences and jetties remain drawing tools. Ripples remain starter scenery.
+
+**src/homestead.js** adds 15 models. Buildings includes a greenhouse, barn, gazebo, rose cottage, log cabin and fixed-span bridge. Nature includes a vegetable garden, crop field, birch, lavender and sunflower. Decorations includes a bench, picnic table, lantern and fountain. Bridges can cross water or dry paths and check clearance along the deck when turned. Seasonal finishes include changing foliage, snowy roofs and frozen fountain water.
+
+Version 1 saves keep their original per-season asset indices. Append new templates after the existing entries and keep each season’s original prefix stable. Templates build geometry on demand and share it across copies. Build caches previews per visited category. The static batch, shared material, animation clocks, suspension and performance modes remain in use.
+
+37 tests passed, covering all four catalogues, saved indices, imported objects, habitat, bridge collision and undo, seasonal generation and performance budgets. The native check passed including Winter previews, click-through, pause, lifecycle recovery and two-display sync. The reinstalled app launched with all 13 saved JSON files unchanged. No new power or dense-world benchmarks were run.

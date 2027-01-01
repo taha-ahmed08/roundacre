@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {V,basis,paint} from './models.js';
-import {seasons} from './seasons.js';
+import {seasons,species} from './seasons.js';
 import {geometryFor,pose} from './world.js';
 import {height} from './terrain.js';
 
@@ -11,11 +11,11 @@ import Winter from './seasons/Winter.webp';
 
 const previews={Spring,Summer,Autumn,Winter};
 const groups={
-  Buildings:['Cottage','Blue roof','Windmill','Jetty'],
-  Nature:['Pine','Cherry tree','Apple tree','Tree','Shrub','Grass','Reeds','Lily pad'],
-  Animals:[],
+  Buildings:['Cottage','Blue roof','Windmill','Jetty','Rose cottage','Log cabin','Greenhouse','Barn','Gazebo','Bridge'],
+  Nature:['Pine','Cherry tree','Apple tree','Tree','Shrub','Grass','Reeds','Lily pad','Birch','Lavender','Sunflower','Vegetable garden','Crop field'],
+  Animals:[...species,'Hen'],
   Terrain:['Water','Erase water','Draw path','Erase path'],
-  Decorations:['Fence','Flower','Rock','Pebble']
+  Decorations:['Fence','Flower','Rock','Pebble',...seasons.Autumn.decor,'Bench','Picnic table','Lantern','Fountain']
 };
 const paths={
   Buildings:'M3 11 12 3l9 8M5 10v11h14V10M10 21v-7h4v7',
@@ -108,19 +108,20 @@ function thumbnails(planet,entries){
 export function inventory(planet,choose,replace,switchSeason){
   const drawer=$('drawer'),menu=$('world-options'),grid=$('tiles');
   const entries=[],tabs=[];
-  let category='Buildings',ready=false;
+  let category='Buildings';
   for(const [key,title] of Object.entries({build:'Build',world:'World',undo:'Undo',redo:'Redo',done:'Done',left:'Rotate left',right:'Rotate right',copy:'Duplicate',remove:'Delete',cancel:'Cancel'}))icon($(key),key,title);
   function show(name){
     category=name;
     for(const tab of tabs)tab.setAttribute('aria-selected',tab.title===name);
-    grid.replaceChildren(...entries.filter(e=>e.group===name).map(e=>e.tile));
+    const visible=entries.filter(e=>e.group===name);
+    if(!visible[0].tile.querySelector('img'))thumbnails(planet,visible);
+    grid.replaceChildren(...visible.map(e=>e.tile));
     grid.scrollTop=0;
   }
   function populate(){
-    entries.length=tabs.length=0;ready=false;
+    entries.length=tabs.length=0;
     $('categories').replaceChildren();grid.replaceChildren();
-    const catalog={...groups,Animals:planet.theme.animals,Decorations:[...groups.Decorations,...planet.theme.decor||[]]};
-    for(const [group,names] of Object.entries(catalog)){
+    for(const [group,names] of Object.entries(groups)){
       const tab=document.createElement('button');
       icon(tab,group,group);tab.setAttribute('role','tab');tab.onclick=()=>show(group);
       tabs.push(tab);$('categories').append(tab);
@@ -130,7 +131,7 @@ export function inventory(planet,choose,replace,switchSeason){
         const asset=name==='Cottage'?choices[1]:name==='Blue roof'?choices[2]:
           choices.sort((a,b)=>a.radius-b.radius)[Math.floor(choices.length*.35)];
         const tile=document.createElement('button');
-        tile.title=name;tile.textContent=name;
+        tile.title=name;tile.textContent=name==='Vegetable garden'?'Veg garden':name;
         tile.onclick=()=>{close();choose(name,['Fence','Jetty'].includes(name)?null:asset)};
         entries.push({tile,group,name,asset});
       }
@@ -153,10 +154,7 @@ export function inventory(planet,choose,replace,switchSeason){
       panel.hidden=false;$(id).setAttribute('aria-expanded','true');
       if(id==='settings')panel.dispatchEvent(new Event('show'));
       if(id==='world')showWorld();
-      if(id==='build'){
-        if(!ready){thumbnails(planet,entries);ready=true}
-        show(category);
-      }
+      if(id==='build')show(category);
     };
   }
   function showWorld(){

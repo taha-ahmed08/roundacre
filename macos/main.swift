@@ -577,7 +577,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                 return [...document.querySelectorAll('#tiles img')].filter(img=>img.src.startsWith('data:image/png') && img.src.length>500).length;
             });
             tabs[2].click();
-            if([...document.querySelectorAll('#tiles button')].map(b=>b.title).join(',')!=='Reindeer,Polar bear,Penguin,Arctic fox')return null;
+            if([...document.querySelectorAll('#tiles button')].map(b=>b.title).join(',')!=='Rabbit,Butterfly,Chick,Bee,Cow,Sheep,Duck,Horse,Fox,Squirrel,Hedgehog,Owl,Reindeer,Polar bear,Penguin,Arctic fox,Hen')return null;
             orbit.escape();
             const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
             click('World');click('Summer');

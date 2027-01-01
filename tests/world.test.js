@@ -414,7 +414,10 @@ test('custom animal, rotated prop and randomized season survive a different acti
   const saved=JSON.parse(JSON.stringify(serialize(world)));
   const expected=checksum(world.batch.geometry);
   world.configure('Summer');
-  assert.ok(!world.save(fox));
+  world.commit([],true);
+  const summerFox=world.assets.find(a=>a.name==='Arctic fox');
+  assert.ok(world.save(world.fresh(summerFox)));
+  assert.equal(world.items[0].asset.name,'Arctic fox');
   world.configure('Winter');
   restore(world,saved);
   assert.equal(checksum(world.batch.geometry),expected);
@@ -681,4 +684,56 @@ test('performance choices persist and override Automatic safely',async()=>{
   assert.equal(budget('Balanced',false,false,0,180,true).fps,30);
   assert.equal(budget('Balanced',false,false,0,300,false).fps,30);
   assert.equal(budget('Battery Saver',false,false,0).fps,10);
+});
+
+import {footprints} from '../src/homestead.js';
+import {species} from '../src/seasons.js';
+import {height,lakes,sea} from '../src/terrain.js';
+
+test('all seasons retain legacy indices and accept the shared catalogue',()=>{
+  assert.equal(new Set(species).size,16);
+  const names=[...species,'Hen','Fallen leaves','Pumpkin',...Object.keys(footprints)];
+  for(const season of Object.keys(seasons)){
+    world.configure(season);
+    const theme=seasons[season];
+    const old=[...theme.animals,...theme.decor||[]].filter(n=>!world.catalog.some(a=>a.name===n));
+    assert.deepEqual(world.assets.slice(world.catalog.length,world.catalog.length+old.length).map(a=>a.name),old);
+    world.commit([],false);
+    const entries=names.map((name,i)=>{
+      const a=world.assets.find(a=>a.name===name);
+      const normal=name==='Duck'?lakes[0].center:sphere(i*137,67-i*4);
+      const point=normal.clone().multiplyScalar(height(normal));
+      const item=moveTo(world.fresh(a),{normal,point});
+      if(name==='Duck'){
+        assert.equal(world.issue(moveTo(item,{normal:V(0,0,1),point:V(0,0,10)})),'Needs water');
+      }else if(name==='Barn'){
+        const n=lakes[0].center;
+        assert.equal(world.issue(moveTo(item,{normal:n,point:n.clone().multiplyScalar(sea)})),'Too close to water');
+      }
+      return item;
+    });
+    world.commit([],true);
+    for(const item of entries)if(item.asset.name!=='Duck')assert.equal(world.issue(item),'',item.asset.name);
+    world.commit(entries,false);
+    const saved=JSON.parse(JSON.stringify(serialize(world)));
+    world.configure(season);
+    restore(world,saved,true);
+    assert.deepEqual(world.items.map(i=>i.asset.name),names);
+    world.tick(0);world.tick(.2);
+    for(const attr of Object.values(world.batch.geometry.attributes))assert.ok(attr.array.every(Number.isFinite));
+  }
+});
+
+test('bridge spans water and checks both approaches while turning',()=>{
+  world.configure('Spring');world.commit([],false);
+  const n=lakes[0].center;
+  const bridge=moveTo(world.fresh(world.assets.find(a=>a.name==='Bridge')),{normal:n,point:n.clone().multiplyScalar(sea)});
+  assert.ok(world.save(bridge));
+  assert.ok(world.save(turnBy(bridge,Math.PI/2)));
+  const point=bridge.centers.at(-1);
+  const lamp=moveTo(world.fresh(world.assets.find(a=>a.name==='Lantern')),{point,normal:point.clone().normalize()});
+  assert.ok(collision(bridge,[lamp]));
+  assert.equal(collision(turnBy(bridge,Math.PI/2),[lamp]),null);
+  world.undo();assert.equal(world.items[0],bridge);
+  world.redo();assert.equal(world.items[0].asset.name,'Bridge');
 });
