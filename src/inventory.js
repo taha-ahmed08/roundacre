@@ -15,7 +15,7 @@ const groups={
   Nature:['Pine','Cherry tree','Apple tree','Tree','Shrub','Grass','Reeds','Lily pad','Birch','Lavender','Sunflower','Vegetable garden','Crop field'],
   Animals:[...species,'Hen'],
   Terrain:['Water','Erase water','Draw path','Erase path'],
-  Decorations:['Fence','Flower','Rock','Pebble',...seasons.Autumn.decor,'Bench','Picnic table','Lantern','Fountain']
+  Decorations:['Villager','Gardener','Rowboat','Fence','Flower','Rock','Pebble',...seasons.Autumn.decor,'Bench','Picnic table','Lantern','Fountain']
 };
 const paths={
   Buildings:'M3 11 12 3l9 8M5 10v11h14V10M10 21v-7h4v7',

@@ -1,5 +1,6 @@
 import {Model,V,basis,pi} from './models.js';
 import {footprints,homestead} from './homestead.js';
+import {residents,residentModel} from './residents.js';
 import {height} from './terrain.js';
 
 const ink=0x352334,cream=0xfff3d7,white=0xfffcf3,honey=0xffbd31,orange=0xff822e;
@@ -116,13 +117,15 @@ export function extraAsset(name,index,theme){
     Bee:[.23,.78],Butterfly:[.36,.83],Owl:[.49,1],Chick:[.32,.73],Penguin:[.38,.87],
     Rabbit:[.48,.83],Horse:[1,1],Reindeer:[.89,.89],Fox:[.65,1.04],'Arctic fox':[.56,.91],
     'Polar bear':[.92,1.14],Hedgehog:[.39,.75],Squirrel:[.43,.77],Pumpkin:[.37,1],'Fallen leaves':[.12,1]
-  })[name]??[footprints[name],1];
+  })[name]??[footprints[name]??residents[name],1];
   const up=V(0,0,1),origin=up.clone().multiplyScalar(height(up));
+  const parts={};
   let geometry;
   function build(){
     const m=new Model();
     m.group(basis(up,0,size,origin.length()),()=>{
-      if(footprints[name])homestead(m,name,theme);
+      if(residents[name])residentModel(m,name,theme,parts);
+      else if(footprints[name])homestead(m,name,theme);
       else if(['Pumpkin','Fallen leaves'].includes(name))autumn(m,name==='Pumpkin');
       else if(['Bee','Butterfly'].includes(name))insect(m,name==='Bee');
       else if(['Owl','Chick','Penguin'].includes(name))bird(m,name);
@@ -132,7 +135,7 @@ export function extraAsset(name,index,theme){
     return m.mesh().geometry;
   }
   // One local template per asset, built only on preview, placement or load.
-  return {name,index,up,origin,radius,yaw:0,first:0,vertex:0,
+  return {name,index,up,origin,radius,parts,yaw:0,first:0,vertex:0,
     get source(){return geometry??=build()},
     get count(){return this.source.index.count},
     get vertices(){return this.source.attributes.position.count},

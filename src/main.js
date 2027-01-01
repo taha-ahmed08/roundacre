@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {precipitation} from './weather.js';
+import {precipitation,insects} from './weather.js';
 import {spaceLayer,effects} from './space.js';
 import {readSettings,settings,lightingAt,calendarSeason} from './settings.js';
 import {random,V,pi,glow} from './models.js';
@@ -413,6 +413,7 @@ function resize(){
   changed=true;wake();
 }
 let localWeather,weatherState,weatherName;
+let swarm,swarmState,swarmKind,swarmTime=0;
 const shadowOrientation=new T.Quaternion();
 function frame(now){
   pending=0;
@@ -420,7 +421,12 @@ function frame(now){
   const ms=Math.min(50,now-last);
   const active=changed||pointers.size||Math.abs(zoom-targetZoom)>.0001||world.quaternion.angleTo(target)>.0001||spin.angleTo(identity)>.0001;
   const still=reduced||p.pause;
-  const animals=p.animals&&!edit.enabled&&planet.hasAnimals;
+  const actors=!edit.enabled&&(p.animals&&planet.hasAnimals||p.villagers&&planet.hasVillagers||p.boats&&planet.hasBoats);
+  const kind=still||edit.enabled?false:goal.x>.55?p.fireflies&&'night':p.butterflies&&'day';
+  if(swarmKind!==kind||swarmState!==planet.offsets){
+    swarm?.dispose();swarmState=planet.offsets;swarmKind=kind;
+    swarm=kind?insects(planet,kind==='night'):null;
+  }
   if(weatherState!==planet.offsets||weatherName!==p.weather){
     localWeather?.dispose();weatherState=planet.offsets;weatherName=p.weather;
     localWeather=precipitation(planet,p.weather);
@@ -428,7 +434,7 @@ function frame(now){
   const mode=renderBudget();
   const economize=mode.fps<=15;
   const scenery=p.environment&&(localWeather||planet.weather||planet.animated.children.length);
-  if(!active&&!lightDirty&&(still||(!scenery&&!animals&&(!autoSpeed||edit.enabled)))){
+  if(!active&&!lightDirty&&(still||(!scenery&&!actors&&!swarm&&(!autoSpeed||edit.enabled)))){
     // A cleared world may have only background animation. Leave WebGL idle.
     if(!still&&p.environment&&animateSpace){
       environmentTime+=Math.min(.2,(now-last)*.001);
@@ -452,6 +458,7 @@ function frame(now){
   }else autoLast=null;
   if(p.environment&&!still)environmentTime+=Math.min(.15,(now-last)*.001);
   if(p.environment&&!still)animateSpace?.(environmentTime,economize);
+  if(swarm){swarmTime+=Math.min(.15,(now-last)*.001);swarm.tick(swarmTime)}
   last=now;
   const follow=1-Math.exp(-ms*.019);
   if(!pointers.size){
@@ -473,12 +480,12 @@ function frame(now){
     document.body.classList.toggle('close',radius*zoom>innerHeight*.304);
   }
   localWeather?.tick(environmentTime);
-  planet.tick(reduced?1:environmentTime,still||!p.animals||edit.enabled,now*.001);
+  planet.tick(reduced?1:environmentTime,still||edit.enabled,now*.001,p,glow.value);
   if(WALLPAPER)window.orbit.sample?.(now,planet.batch.geometry.attributes.position.version);
   edit.update(active);
   // Smoke, weather and lighting colours do not move shadow casters.
   // Keep updating through the last interpolated turn and every edit.
-  renderer.shadowMap.autoUpdate=active||animals&&!still||
+  renderer.shadowMap.autoUpdate=active||actors&&!still||
     !shadowOrientation.equals(world.quaternion)||
     (!still&&p.environment&&planet.animated.children.some(node=>node.userData.owner.asset.name==='Windmill'));
   shadowOrientation.copy(world.quaternion);

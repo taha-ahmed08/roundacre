@@ -765,3 +765,93 @@ test('bridge spans water and checks both approaches while turning',()=>{
   world.undo();assert.equal(world.items[0],bridge);
   world.redo();assert.equal(world.items[0].asset.name,'Bridge');
 });
+
+import {destinations,residents} from '../src/residents.js';
+import {restLevel} from '../src/life.js';
+import {insects} from '../src/weather.js';
+
+function residentAt(name,n,bank=5){
+  const asset=world.assets.find(a=>a.name===name);
+  return moveTo(world.fresh(asset),{point:n.clone().multiplyScalar(height(n,bank)),normal:n});
+}
+test('resident templates append without populating starters or generated layouts',()=>{
+  for(const season of Object.keys(seasons)){
+    world.configure(season);
+    assert.deepEqual(world.assets.slice(-3).map(a=>a.name),Object.keys(residents));
+    for(const items of [world.items,generate(world,7).items])
+      assert.ok(!items.some(i=>residents[i.asset.name]));
+    const pond=sphere(0,0);
+    world.commit([],true,{ponds:[pond],path:null});
+    for(const [name,lon] of [['Gardener',26],['Villager',38],['Rowboat',0]])
+      assert.ok(world.save(residentAt(name,sphere(lon,0),lon?5:-1)));
+    const data=serialize(world);
+    const original=checksum(world.batch.geometry);
+    world.tick(0);world.tick(.1);
+    assert.notEqual(checksum(world.batch.geometry),original);
+    world.tick(.2,true);
+    const still=checksum(world.batch.geometry);
+    world.tick(1,true);assert.equal(checksum(world.batch.geometry),still);
+    assert.deepEqual(serialize(world),data);
+    world.configure(season);restore(world,data,true);
+    assert.equal(checksum(world.batch.geometry),original);
+    assert.equal(world.hasBoats,season!=='Winter');
+  }
+});
+
+test('villagers use nearby lanes, garden beds, shore and bench access and respect barriers',()=>{
+  world.configure('Summer');
+  const home=sphere(0,0),person=residentAt('Villager',home);
+  const actor={home,orient:new T.Quaternion().setFromRotationMatrix(
+    new T.Matrix4().makeBasis(V(1,0,0),home,V(0,-1,0)))};
+  const garden=residentAt('Vegetable garden',sphere(19,0));
+  const bench=residentAt('Bench',sphere(0,13));
+  world.apply([person,garden,bench],true,{ponds:[sphere(-21,0)],path:null});
+  world.land.stroke(home,sphere(0,-16),false);world.finishPath();
+  destinations(world,actor);
+  assert.ok(actor.paths.length>0);
+  for(const task of ['garden','sit','fish']){
+    const site=actor.sites.find(s=>s.task===task);
+    assert.ok(site,task);
+    assert.ok(safeArc(world,person,site.end,clearance,[],site.target),task);
+  }
+  const target=actor.paths.at(-1);
+  assert.ok(safeArc(world,person,target,clearance));
+  const gardenGoal=actor.sites.find(s=>s.task==='garden').end;
+  assert.ok(world.finishFence([sphere(5,-3),sphere(5,3)],'Fence'));
+  assert.equal(safeArc(world,person,gardenGoal,clearance),null);
+  for(let i=0;i<850;i++)world.tick(i*.1);
+  assert.ok(world.batch.geometry.attributes.position.array.every(Number.isFinite));
+});
+test('boats need full hull clearance, avoid land and freeze on ice',()=>{
+  world.configure('Summer');
+  const n=sphere(0,0),boat=residentAt('Rowboat',n,-1);
+  world.apply([],true);
+  assert.equal(world.issue(boat),'Needs water');
+  world.apply([],true,{ponds:[n],path:null});
+  assert.ok(world.save(boat));
+  assert.ok(safeArc(world,boat,sphere(1,0),clearance));
+  assert.equal(safeArc(world,boat,sphere(9,0),clearance),null);
+  assert.ok(world.brushIssue('Erase water',n));
+  const still=checksum(world.batch.geometry);
+  world.tick(1,false,1,{boats:false});assert.equal(checksum(world.batch.geometry),still);
+  world.tick(2);world.tick(2.1);assert.notEqual(checksum(world.batch.geometry),still);
+  world.configure('Winter');
+  assert.equal(safeArc(world,boat,n,clearance),null);
+});
+test('living preferences, animal sleep cycles and bounded optional insects',()=>{
+  assert.equal(defaults.fireflies||defaults.butterflies,false);
+  const saved={...defaults,villagers:false,boats:false,fireflies:true,butterflies:true};
+  assert.deepEqual(readSettings(saved,assert.fail),saved);
+  assert.equal(restLevel('Owl',0,0),1);assert.equal(restLevel('Owl',1,0),0);
+  assert.equal(restLevel('Sheep',0,0),0);assert.equal(restLevel('Sheep',1,0),1);
+  world.configure('Spring');
+  for(const night of [false,true]){
+    const bugs=insects(world,night),attr=bugs.node.geometry.attributes.position;
+    assert.ok(attr.count<=(night?24:72));
+    bugs.tick(0);const before=attr.array.slice();bugs.tick(1);
+    assert.notDeepEqual(attr.array,before);
+    assert.ok(attr.array.every(Number.isFinite));
+    bugs.dispose();assert.equal(bugs.node.parent,null);
+  }
+  world.apply([],true);assert.equal(insects(world,true),null);
+});

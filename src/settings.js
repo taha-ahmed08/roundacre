@@ -4,6 +4,7 @@ import {serialize,restore,readImport} from './saves.js';
 
 export const defaults={quality:modes[0],background:'Space',color:'#172742',end:'#563f69',density:100,brightness:100,
   shooting:true,twinkle:true,planets:false,nebula:false,
+  villagers:true,boats:true,butterflies:false,fireflies:false,
   lighting:'Daytime',calendar:false,weather:'Off',animals:true,environment:true,pause:false,auto:false,speed:'Slow'};
 export const lightingModes=['Automatic','Sunrise','Daytime','Sunset','Night'];
 export function calendarSeason(date=new Date()){
@@ -105,7 +106,10 @@ export function settings(p,store,planet,api){
   field('calendar','Follow calendar seasons');
   field('weather','Weather',['Off','Rain','Snow','Falling leaves']);
   section('Rotation');group.append($('rotation-row'));
-  section('Motion');field('animals','Animals');field('environment','Environment');
+  section('Living World');
+  field('villagers','Villagers');field('boats','Boats');field('animals','Animals');
+  field('butterflies','Day butterflies');field('fireflies','Night fireflies');
+  section('Motion');field('environment','Environment');
   field('pause','Pause Animation');field('auto','Auto-Rotate');field('speed','Rotation Speed',['Slow','Normal','Fast']);
   if(WALLPAPER){section('Performance');field('quality','Wallpaper',modes)}
   section('Desktop');

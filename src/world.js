@@ -5,6 +5,7 @@ import {village} from './village.js';
 import {fenceRun,boardwalk} from './fence.js';
 import {seasons,seasonalAssets,replacement,atmosphere} from './seasons.js';
 import {footprints} from './homestead.js';
+import {isVillager} from './residents.js';
 import {life} from './life.js';
 import {farm} from './animals.js';
 import {garden} from './garden.js';
@@ -225,9 +226,9 @@ export class Planet {
     this.animateAnimals=life(this,clearance);
     this.land.reShade(items.flatMap(item=>item.shadows));
   }
-  tick(t,stop=false,animalTime=t){
+  tick(t,stop=false,animalTime=t,options,night){
     this.weather?.tick(t);
-    this.animateAnimals(animalTime,stop);
+    this.animateAnimals(animalTime,stop,options,night);
     for(const node of this.animated.children)node.userData.owner.asset.tick(node,t);
   }
   // Only the grabbed vertex range changes during a drag. Keep both the
@@ -285,8 +286,8 @@ export class Planet {
       const {name}=item.asset;
       if(detail.has(name)||name==='Bridge'&&(path||tool==='Water')||fence&&name==='Fence'||jetty&&name==='Jetty')continue;
       if(path&&!footprints[name]&&!['Cottage','Windmill','Tree','Pine','Apple tree','Cherry tree','Rock'].includes(name))continue;
-      if(!erase&&!jetty&&['Duck','Lily pad'].includes(name))continue;
-      if(erase&&!['Duck','Lily pad','Jetty','Reeds'].includes(name))continue;
+      if(!erase&&!jetty&&['Duck','Lily pad','Rowboat'].includes(name))continue;
+      if(erase&&!['Duck','Lily pad','Rowboat','Jetty','Reeds'].includes(name))continue;
       const margin=path?.23:fence?.14:jetty?.46:erase?1:1.39;
       if(clearance(item,n)<margin)return 'Blocked by '+name.toLowerCase();
     }
@@ -354,10 +355,14 @@ export class Planet {
   issue(candidate){
     const {name,radius}=candidate.asset;
     if(name==='Ripple'||['Fence','Jetty'].includes(name)&&!this.items.some(i=>i.id===candidate.id))return 'Use a drawing tool';
-    const aquatic=['Duck','Lily pad'].includes(name);
+    if((isVillager(name)||name==='Rowboat')&&!this.items.some(i=>i.id===candidate.id)){
+      if(isVillager(name)&&this.items.filter(i=>isVillager(i.asset.name)).length>=24)return 'Villager limit reached';
+      if(name==='Rowboat'&&this.items.filter(i=>i.asset.name===name).length>=12)return 'Boat limit reached';
+    }
+    const aquatic=['Duck','Lily pad','Rowboat'].includes(name);
     for(const p of candidate.centers){
       const d=waterDistance(p.clone().normalize(),this.blank,this.terrain.ponds);
-      if(aquatic&&d> -radius*.7)return 'Needs water';
+      if(aquatic&&d> -radius*(name==='Rowboat'?1:.7))return 'Needs water';
       const clearance=name==='Cottage'?radius*1.18+.28:radius+.05;
       if(!aquatic&&!['Jetty','Reeds','Bridge'].includes(name)&&d<clearance)return 'Too close to water';
       if(name==='Jetty'&&Math.abs(d)>1)return 'Needs a shoreline';

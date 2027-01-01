@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {V,random} from './models.js';
 import {footprints} from './homestead.js';
+import {residents} from './residents.js';
 import {extraAsset} from './wildlife.js';
 import {animal} from './life.js';
 
@@ -35,7 +36,7 @@ export function seasonalAssets(base,source,theme){
   const assets=base.map(a=>foliage(a,source,theme));
   // Keep the original season-specific indices first for existing saves.
   const names=new Set(assets.map(a=>a.name));
-  for(const name of [...theme.animals,...theme.decor||[],...species,...seasons.Autumn.decor,...Object.keys(footprints)]){
+  for(const name of [...theme.animals,...theme.decor||[],...species,...seasons.Autumn.decor,...Object.keys(footprints),...Object.keys(residents)]){
     if(names.has(name))continue;
     names.add(name);
     assets.push(extraAsset(name,assets.length,theme));

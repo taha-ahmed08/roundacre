@@ -37,3 +37,48 @@ export function precipitation(planet,type){
     positions.needsUpdate=true;
   },dispose(){planet.world.remove(node);geometry.dispose();material.dispose()}};
 }
+
+// One optional, unlit batch anchored to flowering plants. No shadow casters.
+export function insects(planet,night){
+  const sites=planet.items.filter(i=>['Flower','Lavender','Sunflower','Shrub','Vegetable garden','Crop field','Reeds'].includes(i.asset.name));
+  if(!sites.length)return null;
+  const count=Math.min(night?24:12,sites.length),rand=random(5789);
+  const geo=new T.BufferGeometry(),size=night?1:6;
+  const pos=new T.BufferAttribute(new Float32Array(count*size*3),3);
+  const colors=new T.BufferAttribute(new Float32Array(count*size*3),3);
+  geo.setAttribute('position',pos);geo.setAttribute('color',colors);
+  const node=night?new T.Points(geo,new T.PointsMaterial({size:.117,vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending})):
+    new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true}));
+  node.frustumCulled=false;planet.world.add(node);
+  const bugs=Array.from({length:count},(_,i)=>{
+    const plant=sites[Math.floor(i*sites.length/count)];
+    const up=plant.point.clone().normalize(),side=V().crossVectors(up,Math.abs(up.y)>.9?V(1):V(0,1)).normalize();
+    const along=V().crossVectors(side,up);
+    if(!night){
+      const c=new T.Color([0xff9237,0xffea83,0xff9fba][i%3]);
+      for(let k=0;k<6;k++)colors.setXYZ(i*6+k,c.r,c.g,c.b);
+    }
+    return {point:plant.point,up,side,along,phase:rand(0,6.28),rate:rand(.54,1.24)};
+  });
+  const v=V(),tip=V();
+  return {node,tick(time){
+    for(let i=0;i<count;i++){
+      const {point,up,side,along,phase,rate}=bugs[i],t=time*rate+phase;
+      v.copy(point).addScaledVector(up,1.04+.23*Math.sin(2*t)).addScaledVector(side,.77*Math.cos(t)).addScaledVector(along,.46*Math.sin(t));
+      if(night){
+        const intensity=.08+.92*(.5+.5*Math.sin(2.6*t))**3;
+        colors.setXYZ(i,intensity,intensity*.89,intensity*.22);
+        v.toArray(pos.array,i*3);
+      }else{
+        const flap=.11*Math.sin(time*11+phase);
+        for(let k=0;k<2;k++){
+          const j=(6*i+k*3)*3;
+          tip.copy(v).addScaledVector(along,-.105).toArray(pos.array,j);
+          tip.copy(v).addScaledVector(along,.11).toArray(pos.array,j+3);
+          tip.copy(v).addScaledVector(side,k?.162:-.162).addScaledVector(up,flap).toArray(pos.array,j+6);
+        }
+      }
+    }
+    pos.needsUpdate=true;if(night)colors.needsUpdate=true;
+  },dispose(){planet.world.remove(node);geo.dispose();node.material.dispose()}};
+}
