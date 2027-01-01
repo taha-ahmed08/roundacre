@@ -132,7 +132,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
 | M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
-| M6 | M1–M6 approved, M7 in review | Shared Build catalogue and asset expansion |
+| M6 | M1–M7 approved, M8 in review | Shared Build catalogue and asset expansion |
 | M7 / M7.1 | Approved (v0.7.0) | Performance, stability, multiple displays, local weather and world generation |
 | M8 | Complete (v1.0.0) | Apple Silicon packaging and login startup for v1.0 |
 
@@ -469,10 +469,20 @@ Brush previews update the touched region. On release one undo entry captures the
 
 52 tests passed including seams, poles, bounds, cancellation, slope rejection, paint and elevation imports, object and fence heights, water level, cascades and seeded variation. Browser brush and undo checks and single-display native recovery checks passed. Reinstalled and launched with all 16 saved JSON files unchanged. Comprehensive performance measurements remain deferred to M9.
 
-## Unified catalogue M7 — Personal World Gallery, awaiting approval
+## Unified catalogue M7 — Personal World Gallery, approved
 
 World shows saved worlds for the selected season. New starts empty. Rename retains the save ID. Duplicate copies the current layout and view. Delete requires confirmation and creates an empty replacement if the last world in a season is deleted. Clear, Randomize, undo and single-world import/export operate on the current world. Calendar changes return to each season’s last selection.
 
 The shared version 1 gallery index in `src/gallery.js` stores names, stable IDs, active season and per-season selections. Legacy seasonal IDs reuse existing saves, backups and views in place. Changes flush edits before switching and persist new records before publishing the index. The gallery has its own fallback index. World files retain the existing v1 schema. The storage adapter in `src/saves.js` separates browser storage from native disk access. Only the selected world and recovery record are fetched on demand. Opening the gallery caches a 112 px preview of the active scene when needed. No additional render loop or website.
 
 Validation passed with 54 Node tests, an isolated Chrome gallery walkthrough and native `--check` including duplicate/delete, seasonal switching, write failure, recovery and suspension. Rebuilt and reinstalled the signed app. All 16 existing JSON files matched their prelaunch SHA-256 hashes. Comprehensive benchmarking remains scheduled for M9.
+
+## Unified catalogue M8 — static web app, awaiting approval
+
+Run `npm ci` then `npm run build:web` and serve `dist/web` over HTTP(S). Only the self-contained index is hosted. WebGL 2 is required. The offline browser build (`npm run build`) and Mac build (`bash macos/build.sh`) bundle the same src/main.js, assets, editor and gallery. Shared changes ship on the next respective build. The native app retains its separate signing and installation workflow.
+
+src/platform.js handles host messages, persistence and export. Browser viewing supports performance modes and suspends on hidden tabs. Hardware power signals, display selection, wallpaper access and login controls remain native. Browser worlds, backups, previews and settings use localStorage per origin and browser profile, subject to quota and site-data clearing. Use World Data export/import in the matching season to transfer between Mac, preview and production. No cloud sync, backend or account required.
+
+Vercel Hobby project round-acre/roundacre connects to taha-ahmed08/roundacre. Feature pushes build previews. Production tracks main, with production builds temporarily ignored until approval. No production deployment requested.
+
+Checks passed for 54 existing Node tests plus the browser storage test, Chrome gallery, export/import, undo and corrupt-save recovery on reload, native --check and reinstall. All 16 installed JSON records were byte-identical after launch. M9 benchmarking remains deferred.

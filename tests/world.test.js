@@ -531,7 +531,8 @@ test('Space overlays have independent timing, eco pacing and no non-space residu
   }finally{if(original)globalThis.document=original;else delete globalThis.document}
 });
 
-import {readView,storage} from '../src/saves.js';
+import {readView} from '../src/saves.js';
+import {storage} from '../src/platform.js';
 import {readSettings} from '../src/settings.js';
 test('malformed saves fall back independently and keep healthy preferences',()=>{
   const errors=[],report=e=>errors.push(e.message);
@@ -1093,4 +1094,31 @@ test('gallery rename keeps identity and deletion always leaves a usable slot',()
   assert.equal(g.entries.length,4);
   assert.equal(validGallery(g),true);
   assert.deepEqual(emptyWorld().items,[]);
+});
+
+test('web storage keeps the legacy prefix, separates worlds and rotates recovery records',async()=>{
+  const old=globalThis.localStorage,records=new Map();
+  globalThis.localStorage={
+    getItem:key=>records.get(key)??null,
+    setItem:(key,value)=>records.set(key,value),
+    removeItem:key=>records.delete(key)
+  };
+  try{
+    const store=storage(false,assert.fail);
+    const first=JSON.stringify(emptyWorld());
+    records.set('littleOrbit.v1.Summer',first);
+    assert.equal((await store.load('Summer')).Summer,first);
+    const g=reviseGallery(readGallery(store,assert.fail),'duplicate','Lake');
+    const id=activeId(g);
+    store.saveRecord(id,first,null);
+    store.saveRecord(id,'{',first);
+    const saved=await store.load(id);
+    assert.equal(saved[id+'-backup'],first);
+    await store.remove(id);
+    assert.equal((await store.load(id))[id],null);
+    assert.equal((await store.load('Summer')).Summer,first);
+  }finally{
+    if(old===undefined)delete globalThis.localStorage;
+    else globalThis.localStorage=old;
+  }
 });

@@ -1,3 +1,4 @@
+import {native,post,exportWorld} from './platform.js';
 import {modes} from './pacing.js';
 import {effects} from './space.js';
 import {serialize,restore,readImport} from './saves.js';
@@ -40,7 +41,7 @@ export function settings(p,store,planet,api){
     return [...sections.children].find(d=>d.open&&d.firstChild.textContent===title);
   }
   function preview(){
-    const next=!panel.hidden&&!!groupOpen('Desktop');
+    const next=!panel.hidden&&!!groupOpen(native?'Desktop':'View');
     if(next!==adjusting){adjusting=next;api.preview(next)}
     sync();
   }
@@ -87,7 +88,7 @@ export function settings(p,store,planet,api){
     return button(label,()=>picker.click());
   }
   section('Background');
-  field('background','Style',['Space','Solid','Gradient','Image',...(WALLPAPER?['macOS wallpaper']:[])]);
+  field('background','Style',['Space','Solid','Gradient','Image',...(native?['macOS wallpaper']:[])]);
   field('color','Colour','color');field('end','Second colour','color');
   const upload=file('Choose image…','image/png,image/jpeg,image/webp',async f=>{
     const image=new Image();image.src=URL.createObjectURL(f);
@@ -111,32 +112,28 @@ export function settings(p,store,planet,api){
   field('butterflies','Day butterflies');field('fireflies','Night fireflies');
   section('Motion');field('environment','Environment');
   field('pause','Pause Animation');field('auto','Auto-Rotate');field('speed','Rotation Speed',['Slow','Normal','Fast']);
-  if(WALLPAPER){section('Performance');field('quality','Wallpaper',modes)}
-  section('Desktop');
-  const displays=WALLPAPER&&!window.replica?displayControls(group,store,api):null;
+  section('Performance');field('quality',native?'Wallpaper':'Viewing',modes)
+  section(native?'Desktop':'View');
+  const displays=native&&!window.replica?displayControls(group,store,api):null;
   group.insertAdjacentHTML('beforeend','<small>Shift-drag to move · Drag to rotate · Scroll to scale</small>');
   field('cx','Horizontal',100);field('cy','Vertical',100);field('scale','Scale',320);
-  if(WALLPAPER&&!window.replica){
+  if(native&&!window.replica){
     const row=document.createElement('label');
     row.innerHTML='Launch at Login<input type="checkbox" id="login" disabled>';
     group.append(row);
     const login=$('login');
     login.onchange=()=>{
       login.disabled=true;
-      window.webkit.messageHandlers.login.postMessage(login.checked);
+      post('login',login.checked);
     };
-    panel.addEventListener('show',()=>window.webkit.messageHandlers.login.postMessage(null));
+    panel.addEventListener('show',()=>post('login',null));
   }
   button('Reset View',()=>{api.reset();sync()});
   section('World Data');
   group.insertAdjacentHTML('beforeend','<small>Import replaces the active world. Undo restores your previous layout.</small>');
   button('Export…',()=>{
     const text=JSON.stringify({season:api.season(),world:serialize(planet)});
-    if(WALLPAPER)window.webkit.messageHandlers.exportWorld.postMessage(text);
-    else{
-      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
-      a.download='RoundAcre '+api.season()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-    }
+    exportWorld(api.season(),text);
   });
   file('Import…','.json,application/json',async f=>{
     const target=api.worldId();

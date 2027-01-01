@@ -3,7 +3,8 @@ import {precipitation,insects} from './weather.js';
 import {spaceLayer,effects} from './space.js';
 import {readSettings,settings,lightingAt,calendarSeason} from './settings.js';
 import {random,V,pi,glow} from './models.js';
-import {storage,serialize,restore,readView,worldWriter,loadSeason} from './saves.js';
+import {native,storage,post} from './platform.js';
+import {serialize,restore,readView,worldWriter,loadSeason} from './saves.js';
 import {budget} from './pacing.js';
 import {Orbit} from './orbit.js';
 import {Planet} from './world.js';
@@ -14,7 +15,7 @@ import {readGallery,reviseGallery,activeId,validGallery,emptyWorld} from './gall
 window.orbitReady=start();
 async function start(){
 const $=s=>document.querySelector(s);
-if(WALLPAPER) {
+if(native) {
   $('header').style.display='none';
   $('footer').style.display='none';
 }
@@ -98,7 +99,7 @@ function recoveryError(error){
   saveError(error);
   $('#save-error').textContent='Invalid save data · Loaded defaults for affected data';
 }
-const store=storage(WALLPAPER,saveError,recoveryError);
+const store=storage(native,saveError,recoveryError);
 const p=readSettings(store.read('settings'),recoveryError);
 let environmentTime=0,desktopPhoto='';
 let gallery=readGallery(store,recoveryError),season=gallery.season,worldKey=activeId(gallery);
@@ -128,7 +129,7 @@ function saveBrowser(){
 planet.onChange=()=>{
   if(readFailed)return saveError(Error("Unable to read current save"));
   thumbnailDirty=true;
-  if(WALLPAPER)return writer.change();
+  if(native)return writer.change();
   browserDirty=true;saveBrowser();
 };
 let frames={},screenID=window.orbitScreen,defaultFrame;
@@ -146,7 +147,7 @@ function saveView(){
     orientation:target.toArray(),top:orbit.top.toArray(),mode:orbit.mode});
 }
 function flush(){
-  if(!WALLPAPER)return saveBrowser()&&saveView();
+  if(!native)return saveBrowser()&&saveView();
   const saved=writer.flush();
   return saved===true?saveView():saved.then(ok=>ok&&saveView());
 }
@@ -259,7 +260,7 @@ const galleryUI={
 };
 try{loadWorld(await store.load(worldKey))}catch(error){readFailed=true;saveError(error);loadWorld({})}
 const edit=editor(planet,world,camera,canvas,()=>{changed=true;wake()},()=>{
-  if(WALLPAPER)window.webkit.messageHandlers.finish.postMessage(null);
+  if(native)post('finish');
 },n=>{spin.identity();orbit.setTop(n);rotation.value=orbit.mode;busy()},switchSeason,store,refreshClock,galleryUI);
 function redraw(){changed=true;wake()}
 function sky(){
@@ -279,7 +280,7 @@ function updateSettings(id){
   if(id==='lighting'||id==='calendar')return;
   if(['background','color','end','brightness','defaults'].includes(id)){
     sky();
-    if(WALLPAPER&&p.background==='macOS wallpaper')window.webkit.messageHandlers.desktopImage.postMessage(null);
+    if(native&&p.background==='macOS wallpaper')post('desktopImage');
   }
   if(['density','defaults','background'].includes(id))resize();
   else if(id in effects||id==='brightness')refreshSpace();
@@ -292,7 +293,7 @@ const prefs=settings(p,store,planet,{
   frame:selectFrame,season:()=>season,worldId:()=>switching?null:worldKey,update:updateSettings,reset,view:()=>desktopView||{cx,cy,scale:targetZoom},
   imported:()=>{edit.clear();redraw()},
   preview(on){
-    if(WALLPAPER&&desktopView){
+    if(native&&desktopView){
       if(on){editorScale=targetZoom;position(desktopView.cx,desktopView.cy);targetZoom=zoom=desktopView.scale}
       else {position(.5,.5);targetZoom=zoom=editorScale}
     }
@@ -361,7 +362,7 @@ rotation.onchange=()=>{
   rotation.blur();busy();
 };
 window.addEventListener('pagehide',flush);
-if(WALLPAPER){
+if(native){
   const hint=$('#reopen-hint');
   let hintTimer;
   window.orbit={
@@ -450,7 +451,7 @@ function displayRatio(){
   return Math.min(2.5,Math.max(1.5,devicePixelRatio));
 }
 function renderBudget(){
-  const mode=WALLPAPER&&!edit.enabled?p.quality:'High Quality';
+  const mode=!edit.enabled?p.quality:'High Quality';
   return budget(mode,lowPower,onBattery,thermal,radius*targetZoom,autoSpeed||p.environment&&localWeather);
 }
 function syncSceneRatio(){
@@ -552,7 +553,7 @@ function frame(now){
   }
   localWeather?.tick(environmentTime);
   planet.tick(reduced?1:environmentTime,still||edit.enabled,now*.001,p,glow.value);
-  if(WALLPAPER)window.orbit.sample?.(now,planet.batch.geometry.attributes.position.version);
+  if(native)window.orbit.sample?.(now,planet.batch.geometry.attributes.position.version);
   edit.update(active);
   // Smoke, weather and lighting colours do not move shadow casters.
   // Keep updating through the last interpolated turn and every edit.
@@ -564,7 +565,7 @@ function frame(now){
 }
 function busy(){
   scheduleView();
-  if(WALLPAPER){wake();return}
+  if(native){wake();return}
   document.body.classList.add('busy');clearTimeout(idleTimer);
   idleTimer=setTimeout(()=>document.body.classList.remove('busy'),1550);
 }
@@ -581,7 +582,7 @@ function reset(){
   spin.identity();target.identity();targetZoom=1;changed=true;
   if(desktopView)Object.assign(desktopView,{cx:.5,cy:.5,scale:1});
   position(.5,.5);prefs.sync();
-  if(WALLPAPER){
+  if(native){
     if(paused){
       zoom=1;world.quaternion.identity();
       paused=false;frame(performance.now());window.orbit.power(true,lowPower);
@@ -657,8 +658,8 @@ window.onkeydown=e=>{
   if(switching||$('#gallery-dialog').open)return;
   if(e.target.closest?.('#prefs')&&e.key!=='Escape')return;
   if(edit.key(e)||carrying)return;
-  if((WALLPAPER||edit.enabled)&&e.key==="f")return;
-  if(!WALLPAPER&&e.key==='e'&&!e.metaKey&&!e.ctrlKey&&!document.body.classList.contains('immersive'))edit.setEnabled(true);
+  if((native||edit.enabled)&&e.key==="f")return;
+  if(!native&&e.key==='e'&&!e.metaKey&&!e.ctrlKey&&!document.body.classList.contains('immersive'))edit.setEnabled(true);
   if(e.metaKey||e.altKey||e.ctrlKey)return;
   const step=e.shiftKey?pi/180:.17;
   const action={ArrowLeft:()=>rotate(-step,0),ArrowRight:()=>rotate(step,0),ArrowUp:()=>rotate(0,-step),ArrowDown:()=>rotate(0,step),
@@ -673,6 +674,13 @@ window.onresize=()=>{
 };
 canvas.addEventListener('webglcontextlost',()=>{contextLost=true;clearTimeout(clockTimer);flush();cancelAnimationFrame(pending);pending=0;clearTimeout(timer)});
 canvas.addEventListener('webglcontextrestored',()=>{contextLost=false;refreshClock();resize();redraw()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshClock()});
+document.addEventListener('visibilitychange',()=>{
+  if(!native){
+    paused=document.hidden;autoLast=null;
+    if(paused){clearTimeout(timer);cancelAnimationFrame(pending);pending=0;flush()}
+    else redraw();
+  }
+  if(!document.hidden)refreshClock();
+});
 updateSettings('defaults');
 }
