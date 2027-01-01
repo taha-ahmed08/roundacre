@@ -53,6 +53,16 @@ body:not(.editing) #save-error{display:none}
 @media(max-width:450px){#tools button svg{width:14px}#tools #build svg,#tools #world svg,#tools .line{display:none}}
 #tools .line{height:19px;width:1px;background:#ffffff29;margin:0 2px}
 #workbench #drawer{display:block;width:min(317px,94vw);padding:9px}
+#find{display:flex;gap:2px;align-items:center;margin-bottom:5px}
+#find input{flex:1;min-width:0;border:1px solid #ffffff1f;color:inherit;background:#ffffff0d;border-radius:10px;padding:6px 8px;font:inherit;color-scheme:dark;user-select:text;-webkit-user-select:text}
+#find button{height:29px;padding:0 6px;font-size:11px}
+#find button[aria-pressed=true]{background:#f6d59b20;color:#ffda94}
+#tiles .entry{position:relative;min-width:0}
+#tiles .entry .asset{width:100%;gap:3px}
+#tiles .entry .star{position:absolute;right:0;top:0;height:22px;width:22px;padding:2px;color:#ecf0ffbf;background:#111d3499;border-radius:8px}
+#tiles .star svg{width:14px;height:14px}
+#tiles .star[aria-pressed=true] svg,#favourites[aria-pressed=true] svg{fill:#ffda94;color:#ffda94}
+#tiles .empty{grid-column:1/-1;text-align:center;color:#ccd3df;padding:16px 0}
 #categories{display:flex;gap:3px;margin-bottom:8px}
 #categories button{flex:1}
 #categories button[aria-selected=true]{background:#f6d59b20;color:#ffda94}
@@ -155,6 +165,10 @@ body.holding main{cursor:grabbing}
     <div class="pref-bottom"><span id="notice" role="status"></span><button id="defaults">Restore Defaults</button></div>
   </div>
   <div id="drawer" hidden>
+    <div id="find">
+      <input type="search" id="search-assets" aria-label="Search all assets" placeholder="Search all" autocomplete="off">
+      <button id="favourites"></button><button id="recent"></button><button id="seasonal">Seasonal</button>
+    </div>
     <div id="categories" role="tablist" aria-label="Build categories"></div>
     <div id="tiles"></div>
   </div>

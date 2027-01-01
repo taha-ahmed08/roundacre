@@ -32,7 +32,8 @@ const paths={
   right:'M21 4v6h-6m6 0a9 9 0 1 0-2 8',
   copy:'M9 9h12v12H9ZM5 15H3V3h12v2',
   shuffle:'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-3m4-6c1-1 2-3 4-3h3m-3-3 3 3-3 3',
-  restore:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',
+  star:'M12 2l3 6.4 7 .9-5.1 5 .9 7L12 18l-6 3.3 1-7-5-5 7-.9Z',
+  recent:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',
   remove:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7'
 };
 const $=id=>document.getElementById(id);
@@ -105,25 +106,59 @@ function thumbnails(planet,entries){
   }
   renderer.dispose();renderer.forceContextLoss();
 }
-export function inventory(planet,choose,replace,switchSeason){
+export function inventory(planet,choose,replace,switchSeason,store){
   const drawer=$('drawer'),menu=$('world-options'),grid=$('tiles');
   const entries=[],tabs=[];
   let category='Buildings';
   for(const [key,title] of Object.entries({build:'Build',world:'World',undo:'Undo',redo:'Redo',done:'Done',left:'Rotate left',right:'Rotate right',copy:'Duplicate',remove:'Delete',cancel:'Cancel'}))icon($(key),key,title);
-  function show(name){
-    category=name;
-    for(const tab of tabs)tab.setAttribute('aria-selected',tab.title===name);
-    const visible=entries.filter(e=>e.group===name);
-    if(!visible[0].tile.querySelector('img'))thumbnails(planet,visible);
-    grid.replaceChildren(...visible.map(e=>e.tile));
+  const search=$('search-assets'),seasonal=$('seasonal');
+  const saved=store.read('catalogue')||{};
+  const names=Object.values(groups).flat();
+  const valid=list=>Array.isArray(list)?list.filter(name=>names.includes(name)):[];
+  const favourites=new Set(valid(saved.favourites));
+  let recent=valid(saved.recent).slice(0,12),collection='',filtered=false;
+  function persist(){store.write('catalogue',{favourites:[...favourites],recent})}
+  function used(value){
+    const name=typeof value==='string'?value:entries.find(e=>e.asset===value)?.name;
+    if(!name||recent[0]===name)return;
+    recent=[name,...recent.filter(n=>n!==name)].slice(0,12);
+    persist();
+  }
+  function inSeason(e){
+    if(e.group==='Animals')return planet.theme.animals.includes(e.name);
+    return !seasons.Autumn.decor.includes(e.name)||planet.theme===seasons.Autumn;
+  }
+  function show(){
+    const q=search.value.trim().toLowerCase();
+    for(const tab of tabs)tab.setAttribute('aria-selected',!q&&!collection&&tab.title===category);
+    for(const key of ['favourites','recent'])$(key).setAttribute('aria-pressed',collection===key);
+    seasonal.setAttribute('aria-pressed',filtered);
+    const visible=entries.filter(e=>(!filtered||inSeason(e))&&e.name.toLowerCase().includes(q)&&
+      (collection==='recent'?recent.includes(e.name):collection?favourites.has(e.name):q||e.group===category));
+    if(collection==='recent')visible.sort((a,b)=>recent.indexOf(a.name)-recent.indexOf(b.name));
+    const missing=visible.filter(e=>!e.tile.querySelector('img'));
+    if(missing.length)thumbnails(planet,missing);
+    grid.replaceChildren(...visible.map(e=>e.wrap));
+    if(!visible.length){
+      const hint=document.createElement('div');hint.className='empty';
+      hint.textContent=q||filtered?'No matches':collection==='recent'?'Place something to see it here':'Star an asset to save it here';
+      grid.append(hint);
+    }
     grid.scrollTop=0;
   }
+  search.oninput=show;
+  for(const key of ['favourites','recent']){
+    icon($(key),key==='recent'?'recent':'star',key==='recent'?'Recently used':'Favourites');
+    $(key).onclick=()=>{collection=collection===key?'':key;search.value='';show()};
+  }
+  seasonal.title='Show seasonal animals and decorations';
+  seasonal.onclick=()=>{filtered=!filtered;show()};
   function populate(){
     entries.length=tabs.length=0;
     $('categories').replaceChildren();grid.replaceChildren();
     for(const [group,names] of Object.entries(groups)){
       const tab=document.createElement('button');
-      icon(tab,group,group);tab.setAttribute('role','tab');tab.onclick=()=>show(group);
+      icon(tab,group,group);tab.setAttribute('role','tab');tab.onclick=()=>{category=group;collection=search.value='';show()};
       tabs.push(tab);$('categories').append(tab);
       for(const name of names){
         const choices=planet.assets.filter(a=>a.name===(name==='Blue roof'?'Cottage':name));
@@ -133,7 +168,16 @@ export function inventory(planet,choose,replace,switchSeason){
         const tile=document.createElement('button');
         tile.title=name;tile.textContent=name==='Vegetable garden'?'Veg garden':name;
         tile.onclick=()=>{close();choose(name,['Fence','Jetty'].includes(name)?null:asset)};
-        entries.push({tile,group,name,asset});
+        const wrap=document.createElement('div'),star=document.createElement('button');
+        wrap.className='entry';tile.className='asset';star.className='star';
+        icon(star,'star','Favourite '+name);
+        star.setAttribute('aria-pressed',favourites.has(name));
+        star.onclick=()=>{
+          if(!favourites.delete(name))favourites.add(name);
+          star.setAttribute('aria-pressed',favourites.has(name));persist();
+          if(collection==='favourites')show();
+        };
+        wrap.append(tile,star);entries.push({tile,wrap,group,name,asset});
       }
     }
   }
@@ -154,7 +198,7 @@ export function inventory(planet,choose,replace,switchSeason){
       panel.hidden=false;$(id).setAttribute('aria-expanded','true');
       if(id==='settings')panel.dispatchEvent(new Event('show'));
       if(id==='world')showWorld();
-      if(id==='build')show(category);
+      if(id==='build')show();
     };
   }
   function showWorld(){
@@ -174,8 +218,7 @@ export function inventory(planet,choose,replace,switchSeason){
       cards.append(card);
     }
     for(const [label,key,action] of [
-      ['Restore Starter','restore','Restore Starter World'],
-      ['Randomize','shuffle','Randomize World'],
+      ['Randomize World','shuffle','Randomize World'],
       ['Clear World','remove','Clear World']
     ]){
       const button=document.createElement('button');
@@ -188,5 +231,5 @@ export function inventory(planet,choose,replace,switchSeason){
   document.addEventListener('click',event=>{
     if(!menu.hidden&&!menu.contains(event.target)&&!$('world').contains(event.target))close();
   });
-  return {close,get open(){return !drawer.hidden||!menu.hidden||!$('prefs').hidden}};
+  return {close,used,get open(){return !drawer.hidden||!menu.hidden||!$('prefs').hidden}};
 }

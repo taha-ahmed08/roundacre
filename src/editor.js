@@ -9,7 +9,7 @@ import {V,paint} from './models.js';
 const $=id=>document.getElementById(id);
 const aqua=0x6effcd,red=0xff594f,gold=0xffda79;
 
-export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSeason){
+export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSeason,store){
   const dialog=$('confirm-world');
   let held=null,invalid=false;
   const ray=new T.Raycaster();
@@ -40,7 +40,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     select(null);
     if(asset){repeat=true;begin(planet.fresh(asset))}
     else if(name){tool=name;document.body.classList.add('placing');controls()}
-  },replaceWorld,name=>{select(null);return switchSeason(name)});
+  },replaceWorld,name=>{select(null);return switchSeason(name)},store);
 
   const drawing=()=>['Water','Erase water','Fence','Jetty'].includes(tool);
   let rails=null;
@@ -108,6 +108,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
   }
   function endStroke(commit){
     if(!stroke)return;
+    const before=planet.terrain,items=planet.items;
     const list=stroke.points||[];
     clearRails();message='';
     if(tool==='Fence'||tool==='Jetty'){
@@ -122,6 +123,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
       else planet.land.sculpt(planet.terrain.ponds);
     }else if(commit&&stroke.dirty)planet.finishPath();
     else planet.land.restorePath(planet.terrain.path);
+    if(items!==planet.items||before!==planet.terrain)panels.used(tool);
     stroke=null;controls();redraw();
   }
   function clearMesh(){
@@ -212,7 +214,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     }
     hover(x,y);
     if(hovering&&!problem&&planet.save(draft)){
-      if(repeat)begin(planet.duplicate(draft));
+      if(repeat){panels.used(draft.asset);begin(planet.duplicate(draft))}
       else select(draft);
     }
   }
@@ -299,22 +301,21 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
   $('redo').onclick=()=>change(()=>planet.redo());
   function replaceWorld(action){
     $('question').textContent=action+'?';
-    const blank=action==='Clear World',starter=action==='Restore Starter World';
+    const blank=action==='Clear World';
     $('explain').textContent=(blank?'Remove every object, path and pond from this season.':
-      starter?'Replace this layout with the original populated planet.':
-      'Replace this layout with a new village, animals and woodland.')+' You can undo this change.';
+      'Replace this season with a new landscape, homes and wildlife.')+' You can undo this change.';
     dialog.returnValue='cancel';
     dialog.onclose=()=>{
       if(dialog.returnValue!=='yes'||!enabled)return;
-      if(blank||starter)planet.commit(blank?[]:planet.starter,blank);
-      else randomize(planet);
+      if(blank)planet.commit([],true);
+      else randomize(planet,undefined,store);
       select(null);
     };
     dialog.showModal();
   };
   function key(e){
     if(!enabled)return false;
-    if(dialog.open||e.target.tagName==='SELECT')return true;
+    if(dialog.open||e.target.tagName==='SELECT'||e.target.id==='search-assets'&&e.key!=='Escape')return true;
     if(e.key==='Escape'){cancel();e.preventDefault();return true}
     if(held||stroke)return true;
     const k=e.key.toLowerCase();

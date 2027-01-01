@@ -202,7 +202,7 @@ async function switchSeason(name){
 loadWorld();
 const edit=editor(planet,world,camera,canvas,()=>{changed=true;wake()},()=>{
   if(WALLPAPER)window.webkit.messageHandlers.finish.postMessage(null);
-},n=>{spin.identity();orbit.setTop(n);rotation.value=orbit.mode;busy()},switchSeason);
+},n=>{spin.identity();orbit.setTop(n);rotation.value=orbit.mode;busy()},switchSeason,store);
 function redraw(){changed=true;wake()}
 function sky(){
   const el=$('#sky'),space=p.background==='Space';

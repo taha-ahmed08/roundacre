@@ -305,7 +305,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         if message.name == "exportWorld", worldMode, let data = message.body as? String { exportWorld(data); return }
         if message.name == "finish" { if worldMode { wallpaper() }; return }
         guard let body = message.body as? [String:String], let key = body["key"],
-              let value = body["value"], ["settings","display","active","image"].contains(key) || seasons.contains(where: { key == "view-"+$0 }) else { return }
+              let value = body["value"], ["settings","display","active","image","catalogue","layouts"].contains(key) || seasons.contains(where: { key == "view-"+$0 }) else { return }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data(value.utf8).write(to: directory.appendingPathComponent(key + ".json"), options: .atomic)
@@ -577,7 +577,17 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                 return [...document.querySelectorAll('#tiles img')].filter(img=>img.src.startsWith('data:image/png') && img.src.length>500).length;
             });
             tabs[2].click();
-            if([...document.querySelectorAll('#tiles button')].map(b=>b.title).join(',')!=='Rabbit,Butterfly,Chick,Bee,Cow,Sheep,Duck,Horse,Fox,Squirrel,Hedgehog,Owl,Reindeer,Polar bear,Penguin,Arctic fox,Hen')return null;
+            if([...document.querySelectorAll('#tiles .asset')].map(b=>b.title).join(',')!=='Rabbit,Butterfly,Chick,Bee,Cow,Sheep,Duck,Horse,Fox,Squirrel,Hedgehog,Owl,Reindeer,Polar bear,Penguin,Arctic fox,Hen')return null;
+            const search=document.querySelector('#search-assets');
+            search.value='fox';search.dispatchEvent(new Event('input'));
+            const matches=()=>[...document.querySelectorAll('#tiles .asset')].map(b=>b.title).join(',');
+            if(matches()!=='Fox,Arctic fox')return null;
+            document.querySelector('#tiles .star').click();
+            document.querySelector('#favourites').click();
+            if(matches()!=='Fox')return null;
+            document.querySelector('#seasonal').click();
+            if(matches()!=='')return null;
+            document.querySelector('#seasonal').click();
             orbit.escape();
             const click = label => [...document.querySelectorAll('button')].find(b=>b.textContent===label).click();
             click('World');click('Summer');

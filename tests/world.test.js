@@ -141,25 +141,25 @@ test('direct drag edits the original range, commits once and rolls back invalid 
 
 test('clear, randomize and restore retain terrain and layout through undo/redo',async()=>{
   const {generate}=await import('../src/generate.js');
-  const {shore}=await import('../src/terrain.js');
+  world.configure('Summer');
   world.commit([],true);
   assert.equal(world.items.length,0);
   assert.equal(world.animated.children.length,0);
   const land=world.land.geometry.attributes.land;
   for(let i=0;i<land.count;i++)assert.ok(land.getX(i)>0&&land.getY(i)>0);
-  const generated=generate(world,42);
-  assert.ok(generated.length>500);
-  assert.ok(generated.some(i=>i.asset.name==='Cottage'));
+  const {items:generated,ponds}=generate(world,42);
+  assert.ok(generated.length>300);
+  assert.ok(generated.some(i=>['Cottage','Rose cottage','Log cabin'].includes(i.asset.name)));
   assert.ok(generated.some(i=>i.asset.name==='Duck'));
-  assert.ok(generated[0].point.distanceTo(generate(world,99)[0].point)>.001);
+  assert.ok(generated[0].point.distanceTo(generate(world,99).items[0].point)>.001);
   const placed=[];
   for(const item of generated){
     const water=['Duck','Ripple','Lily pad'].includes(item.asset.name);
-    assert.equal(shore(item.up)<0,water);
+    if(item.asset.name!=='Bridge')assert.equal(waterDistance(item.up,true,ponds)<0,water);
     assert.equal(collision(item,placed),null);
     placed.push(item);
   }
-  world.commit(generated,false);
+  world.commit(generated,true,{ponds,path:null});
   world.commit(world.starter,false);
   world.undo();assert.equal(world.items,generated);
   world.undo();assert.ok(world.blank);assert.equal(world.items.length,0);
@@ -173,8 +173,10 @@ test('pond sculpting, land and water compatibility, and history on all base layo
   const {generate}=await import('../src/generate.js');
   const {sea}=await import('../src/terrain.js');
   const {height}=await import('../src/terrain.js');
-  for(const [items,blank] of [[[],true],[world.starter,false],[generate(world,31),false]]){
-    world.commit(items,blank);
+  world.configure('Summer');
+  const plan=generate(world,31);
+  for(const [items,blank,ponds=[]] of [[[],true],[world.starter,false],[plan.items,true,plan.ponds]]){
+    world.commit(items,blank,{ponds,path:null});
     const previous=checksum(world.land.geometry);
     let site;
     for(let lat=90;lat>=-90&&!site;lat-=10)for(let lon=0;lon<360;lon+=10){
@@ -190,7 +192,7 @@ test('pond sculpting, land and water compatibility, and history on all base layo
     for(const name of ['Cottage','Windmill','Pine','Sheep'])assert.equal(world.save(overWater(name)),false);
     assert.equal(world.issue(overWater('Duck')),'');
     world.undo();assert.equal(checksum(world.land.geometry),previous);
-    world.redo();assert.equal(world.terrain.ponds.length,1);
+    world.redo();assert.equal(world.terrain.ponds.length,ponds.length+1);
     world.commit(world.starter,false);
     assert.equal(world.terrain.ponds.length,0);
   }
@@ -354,7 +356,7 @@ test('save round trip retains edits, legacy ponds, paths and drawn runs',()=>{
 import {safeArc} from '../src/life.js';
 import {clearance} from '../src/world.js';
 test('animal motion pauses at the authored pose, avoids fences and stays in habitat',()=>{
-  const n=sphere(0,0),item=moveTo(get('Hen'),{point:n.clone().multiplyScalar(10),normal:n});
+  const n=sphere(0,0),item=moveTo(world.fresh(world.assets.find(a=>a.name==='Hen')),{point:n.clone().multiplyScalar(10),normal:n});
   world.apply([item],true);
   const still=checksum(world.batch.geometry);
   world.tick(1);world.tick(2);
@@ -382,7 +384,7 @@ test('season starters and generated populations match four assigned species, wit
     const species=items=>new Set(items.map(i=>i.asset.name).filter(animal));
     assert.equal(theme.animals.length,4);
     assert.deepEqual(species(world.items),new Set(theme.animals));
-    assert.deepEqual(species(generate(world,534)),new Set(theme.animals));
+    assert.deepEqual(species(generate(world,534).items),new Set(theme.animals));
     for(const kind of theme.animals){
       const item=world.starter.find(i=>i.asset.name===kind);
       const grab=world.grab(item);grab.move({point:V(0,10),normal:V(0,1)});
@@ -407,8 +409,8 @@ test('season starters and generated populations match four assigned species, wit
 
 test('custom animal, rotated prop and randomized season survive a different active world',()=>{
   world.configure('Winter');
-  const herd=generate(world,2026);
-  world.commit(herd,false);
+  const {items:herd,ponds}=generate(world,2026);
+  world.commit(herd,true,{ponds,path:null});
   const fox=herd.find(i=>i.asset.name==='Arctic fox');
   assert.ok(world.save(turnBy(fox,.6)));
   const saved=JSON.parse(JSON.stringify(serialize(world)));
@@ -568,20 +570,32 @@ test('local precipitation falls radially, follows rotations and leaves require v
   world.apply([],true);
   assert.equal(precipitation(world,'Falling leaves'),null);
 });
-test('seeded homesteads and villages retain all four species and editable lanes',()=>{
+test('24 seeds per season produce distinct, navigable landscapes with valid habitats',()=>{
   for(const name of Object.keys(seasons)){
     world.configure(name);
-    const counts=[];
-    for(const seed of [1,2,4,8,15,42,211,2026]){
-      const route=[],items=generate(world,seed,route);
-      const houses=items.filter(i=>i.asset.name==='Cottage');
-      counts.push(houses.length);
-      assert.ok(houses.length>=1&&houses.length<=4);
-      assert.ok(houses.every(h=>route.some(n=>n.distanceTo(h.up)<.01)));
-      assert.ok(items.length<850);
+    const layouts=new Set(),styles=new Set();
+    for(let seed=1;seed<=24;seed++){
+      const {items,ponds,route,style}=generate(world,seed);
+      const scene={blank:true,terrain:{ponds},items};
+      styles.add(style);
+      layouts.add(JSON.stringify([route[0],ponds[0],items[0].point]));
+      assert.ok(items.length>250&&items.length<=760);
+      assert.ok(items.some(i=>['Cottage','Log cabin','Rose cottage'].includes(i.asset.name)));
       assert.deepEqual(new Set(items.map(i=>i.asset.name).filter(animal)),new Set(seasons[name].animals));
+      for(const item of items){
+        assert.equal(world.issue.call(scene,{...item,point:item.point.clone()}),'',name+' '+seed+' '+item.asset.name);
+        if(item.asset.name==='Bridge'){
+          const bank=p=>waterDistance(p.clone().normalize(),true,ponds);
+          assert.ok(bank(item.point)<0&&bank(item.centers[1])>0&&bank(item.centers.at(-1))>0);
+        }
+      }
+      assert.ok(route.length>80);
+      for(const n of route)assert.equal(world.brushIssue.call(scene,'Draw path',n),'',name+' '+seed);
     }
-    assert.ok(counts.includes(1)&&counts.some(n=>n>=3));
+    assert.equal(layouts.size,24);
+    assert.equal(styles.size,6);
+    const replay=()=>generate(world,3).items.map(i=>[i.asset.index,i.point,i.orientation]);
+    assert.deepEqual(replay(),replay());
     randomize(world,2);
     assert.ok(world.terrain.path.some(d=>d<0));
     const saved=serialize(world);
@@ -688,7 +702,7 @@ test('performance choices persist and override Automatic safely',async()=>{
 
 import {footprints} from '../src/homestead.js';
 import {species} from '../src/seasons.js';
-import {height,lakes,sea} from '../src/terrain.js';
+import {height,lakes,sea,waterDistance} from '../src/terrain.js';
 
 test('all seasons retain legacy indices and accept the shared catalogue',()=>{
   assert.equal(new Set(species).size,16);
