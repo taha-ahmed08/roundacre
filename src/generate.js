@@ -259,5 +259,31 @@ export function randomize(planet,seed,store){
     for(const p of route)sq=Math.min(sq,n.distanceToSquared(p));
     return Math.sqrt(sq)*10-.41;
   });
-  planet.commit(items,true,{ponds,path});
+  // Keep village foundations clear and concentrate ridges in the open uplands.
+  const rand=random(seed^0x729f00),terrain={ponds,path};
+  const stamp=(name,n,size,strength)=>{
+    const job=planet.land.beginLandscape(terrain,name,size,strength,true);
+    job.add(n);terrain[job.key]=job.values;
+  };
+  const large=items.filter(i=>i.asset.radius>1||i.asset.name==='Bridge');
+  let ridges=0;
+  for(let i=0;i<30&&ridges<8;i++){
+    const y=rand(-1,1),a=rand(0,2*pi),r=Math.sqrt(1-y*y);
+    const n=V(r*Math.sin(a),y,r*Math.cos(a));
+    const size=rand(2.3,3.5);
+    if(large.some(p=>p.up.distanceTo(n)*10<size+p.asset.radius+1)||waterDistance(n,true,ponds)<1.2)continue;
+    const valley=ridges++>0&&rand()<.25;
+    stamp(valley?'Lower':'Raise',n,size,rand(.55,.95));
+    if(!valley&&rand()<.55)stamp('Raise',n,size*.84,.85);
+    stamp(valley?'Seasonal':'Stone',n,size*.63,rand(.35,.85));
+  }
+  stamp('Sand',ponds.find(p=>p.isVector3),3,.86);
+  stamp('Dirt',route[Math.floor(route.length*.4)],1.45,.55);
+  let result=planet.reseat(items,terrain,true,{ponds});
+  for(let i=0;result.issue&&terrain.relief&&i<3;i++){
+    terrain.relief=terrain.relief.map(x=>x*.5);
+    result=planet.reseat(items,terrain,true,{ponds});
+  }
+  if(result.issue)delete terrain.relief;
+  planet.commit(result.items||items,true,terrain);
 }

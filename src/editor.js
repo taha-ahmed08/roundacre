@@ -1,4 +1,5 @@
 import {customize,limits} from './appearance.js';
+import {landscapeTools} from './landscape.js';
 import {extend} from './drawing.js';
 import {fenceRun,boardwalk} from './fence.js';
 import {inventory} from './inventory.js';
@@ -14,6 +15,8 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
   const dialog=$('confirm-world');
   let held=null,invalid=false,selection=[],pendingGroup=null;
   const widths={'Draw path':1,'Erase path':1,Water:1,'Erase water':1};
+  const landscaping=()=>landscapeTools.includes(tool);
+  const size=()=>+$('land-size').value;
   const width=()=>widths[tool]??1;
   const percent=x=>Math.round(x*100)+'%';
   const ray=new T.Raycaster();
@@ -66,6 +69,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
       }
       $('reset-look').disabled=!a.appearance;
     }
+    $('land-brush').hidden=!landscaping();
     $('brush-width').hidden=!Object.hasOwn(widths,tool);
     $('width-factor').value=width();$('width-value').value=percent(width());
   }
@@ -84,6 +88,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
   $('object-scale').onchange=e=>applyLook({...selected.asset.appearance,scale:+e.target.value});
   for(const key of ['roof','walls'])$(key).onchange=e=>applyLook({...selected.asset.appearance,[key]:e.target.value});
   $('reset-look').onclick=()=>applyLook({});
+  $('land-size').oninput=()=>{project();redraw()};
   $('width-factor').oninput=e=>{
     widths[tool]=+e.target.value;$('width-value').value=percent(width());project();redraw();
   };
@@ -96,7 +101,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     $('redo').disabled=!planet.future.length;
     $('cancel').hidden=!!held||(!tool&&!draft);
     const hint=$('hint');
-    const text=message||problem||(tool?tool+(stroke?' · Release to finish · Esc cancels':' · Drag to draw · Esc exits'):
+    const text=message||problem||(tool==='Waterfall'?'Click a high bank to add or remove a waterfall':tool?tool+(stroke?' · Release to finish · Esc cancels':' · Drag to draw · Esc exits'):
       draft?draft.asset.name+(held?' · Release to place · Esc reverts':' · Click to place · Esc exits'):surface?'Set as Top changes the orbit axis':selection.length>1?selection.length+' selected · Drag to move · Q / R to rotate':selected?'Shift-click to group · Drag to move':'');
     hint.hidden=!text;
     hint.dataset.tone=problem?'bad':hovering?'good':'';
@@ -110,11 +115,12 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     if(!hit){controls();return null}
     const n=hit.point.clone().normalize();
     const erase=tool==='Erase path';
-    if(drawing())problem=planet.brushIssue(tool,n,width());
+    if(landscaping()||tool==='Waterfall')problem='';
+    else if(drawing())problem=planet.brushIssue(tool,n,width());
     else if(!erase)problem=planet.pathIssue(n,width());
     brush.position.copy(hit.point);
     brush.quaternion.setFromUnitVectors(V(0,0,1),hit.normal);
-    brush.scale.setScalar(width()*(tool==='Jetty'?.46:tool==='Fence'?.24:tool==='Water'?.72:tool==='Erase water'?.94:erase?.68:.41));
+    brush.scale.setScalar(landscaping()?size():width()*(tool==='Jetty'?.46:tool==='Fence'?.24:tool==='Water'?.72:tool==='Erase water'?.94:erase?.68:.41));
     edge.material.color.setHex(problem?red:aqua);
     fill.material.color.setHex(problem?red:tool==='Water'?0x30dafa:erase?0x9dcc53:0xffba62);
     controls();
@@ -123,6 +129,12 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
   function paintAt(x,y){
     const n=sample(x,y);
     if(!n)return;
+    if(landscaping()){
+      const job=stroke.land??=planet.land.beginLandscape(planet.terrain,tool,size(),+$('land-strength').value/100);
+      planet.land.previewLandscape(job,job.add(n));
+      message='';redraw();return;
+    }
+    if(tool==='Waterfall'){stroke.anchor=n;return}
     const list=stroke.points??=[];
     const start=list.at(-1);
     const {added,issue}=extend(planet,tool,list,n,width());
@@ -151,7 +163,11 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     const before=planet.terrain,items=planet.items;
     const list=stroke.points||[];
     clearRails();message='';
-    if(tool==='Fence'||tool==='Jetty'){
+    if(landscaping()){
+      if(stroke.land)message=planet.finishLandscape(stroke.land,commit);
+    }else if(tool==='Waterfall'){
+      if(commit&&stroke.anchor)message=planet.toggleFall(stroke.anchor);
+    }else if(tool==='Fence'||tool==='Jetty'){
       if(commit&&list.length>1){
         const snap=planet.snapPost(list.at(-1),tool);
         const joined=list.slice();
@@ -420,7 +436,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
   };
   function key(e){
     if(!enabled)return false;
-    if(e.target.closest?.('#properties,#brush-width')&&e.key.startsWith('Arrow'))return true;
+    if(e.target.closest?.('#properties,#brush-width,#land-brush')&&e.key.startsWith('Arrow'))return true;
     if(dialog.open||e.target.tagName==='SELECT'||e.target.id==='search-assets'&&e.key!=='Escape')return true;
     if(e.key==='Escape'){cancel();e.preventDefault();return true}
     if(held||stroke)return true;

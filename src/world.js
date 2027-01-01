@@ -1,13 +1,15 @@
 import * as T from 'three';
 import {Model,V,paint,basis} from './models.js';
 import {paintRegions} from './appearance.js';
-import {height,ground,patches,waterDistance,pondBank} from './terrain.js';
+import {cascade,cascades} from './cascade.js';
+import {offsetAt} from './landscape.js';
+import {height,groundHeight,groundNormal,ground,patches,waterDistance,pondBank} from './terrain.js';
 import {village} from './village.js';
 import {fenceRun,boardwalk} from './fence.js';
 import {seasons,seasonalAssets,replacement,atmosphere} from './seasons.js';
 import {footprints} from './homestead.js';
 import {isVillager} from './residents.js';
-import {life} from './life.js';
+import {life,animal} from './life.js';
 import {farm} from './animals.js';
 import {garden} from './garden.js';
 
@@ -32,6 +34,25 @@ class Catalog extends Model {
   }
 }
 
+const foundations=new Set(['Cottage','Windmill','Barn','Rose cottage','Log cabin','Greenhouse','Gazebo','Fountain','Crop field','Vegetable garden']);
+function slopeIssue(planet,item){
+  if(!planet.terrain.relief)return '';
+  const {name,radius}=item.asset,n=item.point.clone().normalize();
+  if(foundations.has(name)){
+    const along=V().crossVectors(n,Math.abs(n.y)>.9?V(1):V(0,1)).normalize();
+    const center=offsetAt(n,planet.terrain.relief);
+    for(let i=0;i<8;i++){
+      const rim=n.clone().addScaledVector(along,radius*.09).normalize();
+      if(Math.abs(offsetAt(rim,planet.terrain.relief)-center)>.42)return 'Flatten the ground around '+name.toLowerCase();
+      along.applyAxisAngle(n,Math.PI/4);
+    }
+  }
+  if(!offsetAt(n,planet.terrain.relief))return '';
+  if(foundations.has(name)||animal(name)||isVillager(name)||name==='Bridge'){
+    if(groundNormal(planet,n).dot(n)<(foundations.has(name)?.93:.84))return 'Slope too steep for '+name.toLowerCase();
+  }
+  return '';
+}
 const detail=new Set(['Grass','Pebble','Ripple','Flower','Fallen leaves']);
 // Signed clearance from ground contact, independent of eaves and foliage.
 export function clearance(item,n){
@@ -97,7 +118,7 @@ export function turnBy(item,radians){
   const turn=new T.Quaternion().setFromAxisAngle(item.up,radians);
   return pose(item.id,item.asset,item.point,turn.multiply(item.orientation).normalize());
 }
-export function collision(candidate,items){
+export function collision(candidate,items,relief=false){
   const a=candidate.asset;
   // In-place turns preserve circular footprints, even for closely spaced
   // objects in the authored starter scene. Fences sweep an arc and must recheck.
@@ -111,7 +132,7 @@ export function collision(candidate,items){
     if(detail.has(a.name)&&a.name!==b.name&&b.name!=='Cottage'&&b.name!=='Windmill'&&!footprints[b.name])continue;
     const limit=(a.radius+b.radius)**2;
     for(const p of candidate.centers)for(const q of other.centers)
-      if(p.distanceToSquared(q)<limit)return other;
+      if(p.distanceToSquared(q)<limit||relief&&200*(1-p.dot(q)/(p.length()*q.length()))<limit)return other;
   }
   return null;
 }
@@ -204,10 +225,21 @@ export class Planet {
       this.land=ground(blank,this.theme);this.world.add(this.land);
       this.blank=blank;
     }
-    if(rebuild?terrain.ponds.length:terrain.ponds!==this.terrain?.ponds)this.land.sculpt(terrain.ponds);
+    if(rebuild?terrain.ponds.length||terrain.relief:terrain.ponds!==this.terrain?.ponds||terrain.relief!==this.terrain?.relief)
+      this.land.sculpt(terrain.ponds,terrain.relief||null);
+    if(rebuild?terrain.paint:terrain.paint!==this.terrain?.paint)this.land.paint(terrain.paint);
     if(rebuild?terrain.path:terrain.path!==this.terrain?.path)this.land.restorePath(terrain.path);
+    const refresh=rebuild||terrain.falls!==this.terrain?.falls||terrain.relief!==this.terrain?.relief||terrain.ponds!==this.terrain?.ponds;
     this.terrain=terrain;
     this.items=items;
+    if(refresh){
+      if(this.falls){this.world.remove(this.falls);this.falls.geometry.dispose();this.falls=null}
+      this.streams=(terrain.falls||[]).map(n=>cascade(this,n)).filter(Boolean);
+      if(this.streams.length){
+        this.falls=cascades(this.streams,this.theme?.ice);
+        this.world.add(this.falls);
+      }
+    }
     if(this.batch.geometry!==this.source)this.batch.geometry.dispose();
     this.batch.geometry=items===this.original?this.source:geometryFor(this.source,items);
     this.animated.clear();
@@ -240,8 +272,8 @@ export class Planet {
       const {asset,id}=item;
       if(asset.line)return this.structure(asset.name,asset.line.map(n=>n.clone().applyQuaternion(rotation)),id);
       const n=item.point.clone().normalize().applyQuaternion(rotation);
-      const point=n.clone().multiplyScalar(height(n,waterDistance(n,this.blank,this.terrain.ponds)));
-      const aligned=new T.Quaternion().setFromUnitVectors(item.up.clone().applyQuaternion(rotation),n);
+      const point=n.clone().multiplyScalar(groundHeight(this,n));
+      const aligned=new T.Quaternion().setFromUnitVectors(item.up.clone().applyQuaternion(rotation),groundNormal(this,n));
       return pose(id,asset,point,aligned.multiply(rotation).multiply(item.orientation).normalize());
     });
   }
@@ -335,10 +367,66 @@ export class Planet {
     this.future.length=0;
     this.apply(items,blank,terrain);this.onChange?.();
   }
+  // Rebuild terrain-bound structures once, on release. The preview mutates only
+  // the land buffers, so a cancelled or blocked stroke has no history entry.
+  reseat(items,terrain,blank=this.blank,previous=this.terrain){
+    const scene=Object.create(this);
+    scene.terrain=terrain;scene.blank=blank;
+    const result=[];
+    for(const item of items){
+      const {asset,point}=item;
+      if(asset.line){result.push(scene.structure(asset.name,asset.line,item.id));continue}
+      if(['Fence','Jetty'].includes(asset.name)&&item.centers.some(c=>{
+        const p=c.clone().normalize();
+        return Math.abs(offsetAt(p,terrain.relief)-offsetAt(p,previous.relief))>.001;
+      })){
+        result.push(scene.structure(asset.name,item.centers.map(c=>c.clone().normalize()),item.id));continue;
+      }
+      const n=point.clone().normalize();
+      const h=groundHeight(scene,n);
+      const old=height(n,waterDistance(n,blank,previous.ponds),previous.relief);
+      if(foundations.has(asset.name)||asset.name==='Bridge'||Math.abs(h-old)>.001){
+        const issue=slopeIssue(scene,item);
+        if(issue)return {issue};
+      }
+      if(Math.abs(h-old)<.0001){result.push(item);continue}
+      const normal=groundNormal(scene,n);
+      result.push(moveTo(item,{point:n.clone().multiplyScalar(h),normal}));
+    }
+    return {items:result};
+  }
+  toggleFall(n){
+    const falls=this.terrain.falls||[];
+    const index=falls.findIndex(p=>p.distanceTo(n)<.075);
+    if(index>=0){
+      this.commit(this.items,this.blank,{...this.terrain,falls:falls.filter((_,i)=>i!==index)});
+      return '';
+    }
+    if(falls.length>=8)return 'Waterfall limit reached';
+    const line=cascade(this,n);
+    if(!line)return 'Choose a higher downhill bank near water';
+    if(this.items.some(i=>!detail.has(i.asset.name)&&line.some(p=>clearance(i,p.clone().normalize())<.2)))return 'Blocked waterfall';
+    this.commit(this.items,this.blank,{...this.terrain,falls:[...falls,n]});
+    return '';
+  }
+  finishLandscape(stroke,commit){
+    const terrain={...this.terrain,[stroke.key]:stroke.values};
+    if(stroke.key==='paint'){
+      if(commit&&stroke.dirty)this.commit(this.items,this.blank,terrain);
+      else this.land.paint(this.terrain.paint);
+      return '';
+    }
+    const next=commit&&stroke.dirty?this.reseat(this.items,terrain):{};
+    if(next.items)this.commit(next.items,this.blank,terrain);
+    else this.land.sculpt(this.terrain.ponds);
+    return next.issue||'';
+  }
   brushIssue(tool,n,width=1){
     const fence=tool==='Fence',jetty=tool==='Jetty',erase=tool==='Erase water';
     if(tool==='Erase path')return '';
     const path=tool==='Draw path';
+    if(this.streams?.some(line=>line.some(p=>p.clone().normalize().distanceTo(n)<.045))&&(fence||path||jetty))return 'Blocked by waterfall';
+    if(this.terrain.relief&&(fence||path||jetty)&&groundNormal(this,n).dot(n)<.77)return 'Slope too steep';
     if((fence||path)&&waterDistance(n,this.blank,this.terrain.ponds)<(path?.41*width+.25:.32))return 'Too close to water';
     for(const item of this.items){
       const {name}=item.asset;
@@ -361,7 +449,10 @@ export class Planet {
     const ponds=[...this.terrain.ponds,width===1?{points,erase}:{points,erase,width}];
     const items=this.items.filter(i=>!detail.has(i.asset.name)||
       !(erase?i.asset.name==='Ripple':true)||!points.some(n=>i.point.clone().normalize().distanceToSquared(n)<((.72*width+.8)/10)**2));
-    this.commit(items,this.blank,{...this.terrain,ponds});
+    const terrain={...this.terrain,ponds};
+    const next=this.reseat(items,terrain);
+    if(next.issue){this.land.sculpt(this.terrain.ponds);return false}
+    this.commit(next.items,this.blank,terrain);
     return true;
   }
   snapPost(n,tool='Fence'){
@@ -425,7 +516,10 @@ export class Planet {
       if(!aquatic&&!['Jetty','Reeds','Bridge'].includes(name)&&d<clearance)return 'Too close to water';
       if(name==='Jetty'&&Math.abs(d)>1)return 'Needs a shoreline';
     }
-    const other=collision(candidate,this.items);
+    if(this.streams?.some(line=>line.some(p=>clearance(candidate,p.clone().normalize())<.2)))return 'Blocked by waterfall';
+    const slope=slopeIssue(this,candidate);
+    if(slope)return slope;
+    const other=collision(candidate,this.items,!!this.terrain.relief);
     return other?'Blocked by '+other.asset.name.toLowerCase():'';
   }
   pondIssue(n){

@@ -1,7 +1,7 @@
 import {Matrix4,Quaternion} from 'three';
 import {V,basis,random,pi} from './models.js';
 import {isVillager,destinations} from './residents.js';
-import {height,waterDistance} from './terrain.js';
+import {groundHeight,groundNormal,waterDistance} from './terrain.js';
 
 const styles={
   Cow:['graze',.79],Sheep:['graze',1.17],Hen:['peck',2.2],Duck:['swim',1.4],
@@ -19,13 +19,16 @@ export function safeArc(planet,item,end,clearance,reservations=[],seat=null){
     const n=home.clone().lerp(end,i/steps).normalize();
     const bank=waterDistance(n,planet.blank,planet.terrain.ponds);
     if(boat?bank> -r:duck?bank>-.7*r:bank<r*(isVillager(item.asset.name)?1:.75))return null;
+    const normal=planet.terrain.relief&&!boat&&!duck?groundNormal(planet,n):null;
+    if(normal&&normal.dot(n)<.84)return null;
+    if(planet.streams?.some(line=>line.some(p=>p.dot(n)/p.length()>1-((r+.2)**2)/200)))return null;
     if(reservations.some(p=>p.n.distanceToSquared(n)<((p.r+r)*.1)**2))return null;
     for(const other of planet.obstacles){
       if(other===item||other===seat)continue;
       if(!['Jetty','Fence'].includes(other.asset.name)&&other.point.dot(n)<other.point.length()*.87)continue;
       if(clearance(other,n)<r)return null;
     }
-    route.push({n,r});
+    route.push({n,r,normal});
   }
   return route;
 }
@@ -109,7 +112,7 @@ export function life(planet,clearance){
       const heading=home.distanceToSquared(end)<1e-8?0:headingTo(orient,end.clone().sub(home));
       const facing=site?headingTo(new Quaternion().setFromUnitVectors(home,end).multiply(orient),site.face):heading;
       reservations.set(actor,path);
-      actor.trip={end,heading,facing,task:site?.task,start:elapsed,length:home.angleTo(end)*10,
+      actor.trip={end,heading,facing,path,task:site?.task,start:elapsed,length:home.angleTo(end)*10,
         duration:site?24:boat?19:human?16:rand(11,14)};
       break;
     }
@@ -169,9 +172,15 @@ export function life(planet,clearance){
         flying?.07*breath+(style==='fly'?.92:.28)*dist:
         boat?.035*breath:style==='swim'?.028*breath:.045*beat*beat*walk;
       const base=item.point.length();
-      const radius=dist?base+(height(n,waterDistance(n,planet.blank,planet.terrain.ponds))-base)*Math.min(1,dist*10):base;
+      const radius=dist?base+(groundHeight(planet,n)-base)*Math.min(1,dist*10):base;
       if(boat)yaw=stop?0:.086*Math.sin(t);
-      rotation.setFromUnitVectors(home,n).multiply(orient)
+      const path=actor.trip?.path;
+      if(dist&&path?.[0]?.normal){
+        const f=dist*path.length,i=Math.min(path.length-1,Math.floor(f));
+        v.copy(i?path[i-1].normal:item.up).lerp(path[i].normal,f-i).normalize();
+        rotation.setFromUnitVectors(item.up,v);
+      }else rotation.setFromUnitVectors(home,n);
+      rotation.multiply(orient)
         .multiply(turn.setFromAxisAngle(axis.set(0,1,0),yaw));
       const sway=stop?0:style==='waddle'?.14*beat*walk:boat?.048*Math.sin(t*1.7):style==='swim'?.055*breath:.032*walk*beat;
       rotation.multiply(turn.setFromAxisAngle(axis.set(0,0,1),sway));

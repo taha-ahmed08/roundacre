@@ -1,3 +1,4 @@
+import {reliefCount} from './landscape.js';
 import {Quaternion} from 'three';
 import {V} from './models.js';
 import {customize} from './appearance.js';
@@ -17,6 +18,9 @@ export function serialize(planet){
   return {
     version:1,blank:planet.blank,next:planet.next,
     path:path&&encode(path),
+    ...(planet.terrain.falls?.length?{falls:planet.terrain.falls.map(array)}:{}),
+    ...(planet.terrain.relief?{relief:encode(planet.terrain.relief)}:{}),
+    ...(planet.terrain.paint?{paint:encode(planet.terrain.paint)}:{}),
     ponds:ponds.map(p=>p.points?{erase:p.erase,points:p.points.map(array),...(p.width===undefined?{}:{width:p.width})}:array(p)),
     items:planet.items.map(i=>{
       if(originals.has(i))return originals.get(i);
@@ -42,6 +46,17 @@ export function restore(planet,data,importing=false){
   if(path&&(!path.every(Number.isFinite)||path.length!==planet.land.geometry.attributes.land.count))throw Error('Invalid path grid');
   const ponds=data.ponds.map(p=>p.points?{erase:p.erase,points:p.points.map(vector),...(p.width===undefined?{}:{width:p.width})}:vector(p));
   const terrain={ponds,path};
+  for(const [key,Type,count] of [['relief',Int16Array,reliefCount],['paint',Uint8Array,planet.land.geometry.attributes.land.count]]){
+    if(data[key]===undefined)continue;
+    if(typeof data[key]!=='string'||data[key].length!==Math.ceil(count*Type.BYTES_PER_ELEMENT/3)*4)throw Error('Invalid landscape length');
+    const values=new Type(Uint8Array.from(atob(data[key]),c=>c.charCodeAt(0)).buffer);
+    if(values.length!==count||!values.every(x=>key==='paint'?x===0||x%8>=1&&x%8<=4:x>=-720&&x<=1750))throw Error('Invalid landscape');
+    terrain[key]=values;
+  }
+  if(data.falls!==undefined){
+    if(!Array.isArray(data.falls)||data.falls.length>8||!data.falls.every(n=>unit(n)))throw Error('Invalid waterfall');
+    terrain.falls=data.falls.map(vector);
+  }
   // Reconstruct terrain-bound runs against their own world before changing the scene.
   const items=data.items.map(row=>{
     if(typeof row==='number')return planet.starter[row];
@@ -52,7 +67,7 @@ export function restore(planet,data,importing=false){
     }
     const a=planet.assets[key];
     if(!Number.isInteger(key)||!a||!unit(q,4)||point.length!==3||!point.every(Number.isFinite)||
-      Math.abs(Math.hypot(...point)-10)>1)
+      Math.abs(Math.hypot(...point)-10)>(terrain.relief?2.6:1))
       throw Error('Invalid object');
     return pose(id,customize(a,row[4]),vector(point),new Quaternion().fromArray(q));
   });

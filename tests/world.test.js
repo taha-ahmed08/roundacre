@@ -968,3 +968,95 @@ test('groups resample drawn structures and reject retracing without changing his
     assert.deepEqual(serialize(world),saved);
   }
 });
+
+import {groundHeight,groundNormal} from '../src/terrain.js';
+import {offsetAt,reliefCount} from '../src/landscape.js';
+function landscape(tool,n,r=2,strength=.85,commit=true){
+  const job=world.land.beginLandscape(world.terrain,tool,r,strength);
+  world.land.previewLandscape(job,job.add(n));
+  return world.finishLandscape(job,commit);
+}
+test('bounded sculpting spans seams and poles without new triangles, cancellation or history leaks',()=>{
+  world.configure('Spring');world.commit([],true);
+  const mesh=world.land.geometry,initial=checksum(mesh),count=mesh.index.count,n=V(1,1,1).normalize();
+  landscape('Raise',n,2,1,false);assert.equal(checksum(mesh),initial);
+  landscape('Raise',n,2,1);const hill=checksum(mesh);
+  assert.ok(offsetAt(n,world.terrain.relief)>.5);
+  for(const axis of [V(1),V(0,1),V(0,0,1)])assert.ok(Math.abs(offsetAt(n.clone().addScaledVector(axis,.00001),world.terrain.relief)-.55)<.001);
+  world.undo();assert.equal(checksum(mesh),initial);world.redo();assert.equal(checksum(mesh),hill);
+  for(let i=0;i<5;i++)landscape('Raise',n);
+  assert.equal(world.terrain.relief.length,reliefCount);
+  assert.equal(Math.max(...world.terrain.relief),1750);
+  landscape('Smooth',n);assert.ok(Math.max(...world.terrain.relief)<=1750);
+  landscape('Flatten',n,3,1);
+  for(let i=0;i<4;i++)landscape('Lower',V(0,-1));
+  assert.equal(Math.min(...world.terrain.relief),-720);
+  assert.equal(mesh.index.count,count);assert.equal(mesh,world.land.geometry);
+});
+test('seasonal paint and relief survive import and reject malformed data without mutation',()=>{
+  const palettes=new Set();
+  for(const name of Object.keys(seasons)){
+    world.configure(name);world.commit([],true);
+    const before=checksum(world.land.geometry);
+    for(const [i,tool] of ['Dirt','Sand','Stone','Seasonal'].entries())landscape(tool,sphere(i*30,0));
+    landscape('Raise',V(0,1));
+    const saved=JSON.parse(JSON.stringify(serialize(world))),expected=checksum(world.land.geometry);
+    assert.notEqual(expected,before);palettes.add(expected);
+    landscape('Grass paint',sphere(0,0),2,1);
+    assert.notEqual(checksum(world.land.geometry),expected);
+    world.commit([],true);assert.equal(checksum(world.land.geometry),before);
+    restore(world,saved,true);assert.equal(checksum(world.land.geometry),expected);
+    for(const key of ['paint','relief'])assert.throws(()=>restore(world,{...saved,[key]:'AAAA'},true));
+    assert.equal(checksum(world.land.geometry),expected);
+  }
+  assert.equal(palettes.size,4);
+});
+test('landscaping reseats actors, plants and drawn rails while preserving paths and water level',()=>{
+  world.configure('Summer');world.commit([],true);
+  const n=V(0,0,1),lake=sphere(90,0);
+  const items=[residentAt('Villager',n),residentAt('Birch',sphere(10,0)),residentAt('Duck',lake,-1)];
+  world.commit(items,true,{ponds:[lake],path:null});
+  world.land.stroke(n,sphere(0,9),false);world.finishPath();
+  const line=[sphere(-6,-6),sphere(0,-6),sphere(6,-6)];
+  assert.ok(world.finishFence(line));
+  const path=world.land.readPath(),post=world.items.at(-1).centers[0].length();
+  assert.equal(landscape('Raise',n,3,.62),'');
+  for(const item of world.items.slice(0,2)){
+    const d=item.point.clone().normalize();
+    assert.ok(Math.abs(item.point.length()-groundHeight(world,d))<.0001);
+    assert.ok(item.up.dot(groundNormal(world,d))>.999);
+  }
+  assert.ok(world.items.at(-1).centers[0].length()>post);
+  assert.deepEqual(world.land.readPath(),path);
+  landscape('Raise',lake);assert.equal(groundHeight(world,lake),sea);
+  assert.equal(world.items[2].point.length(),sea);
+  for(let j=0;j<200;j++)world.tick(j*.1);
+  assert.ok(world.batch.geometry.attributes.position.array.every(Number.isFinite));
+  const saved=serialize(world),land=checksum(world.land.geometry);
+  world.commit([],true);restore(world,saved);assert.equal(checksum(world.land.geometry),land);
+});
+test('steep building edits roll back and cascades require a downhill shore',()=>{
+  world.configure('Autumn');world.commit([residentAt('Cottage',V(0,0,1))],true);
+  const before=world.history.length;
+  assert.ok(landscape('Raise',V(0,0,1),1.4,1));assert.equal(world.history.length,before);
+  const n=sphere(14,0);
+  world.commit([],true,{ponds:[V(0,0,1)],path:null});
+  assert.ok(world.toggleFall(sphere(60,0)));
+  landscape('Raise',n,2,1);
+  assert.equal(world.toggleFall(n),'');assert.ok(world.falls);
+  assert.ok(world.falls.geometry.attributes.position.array.every(Number.isFinite));
+  const saved=serialize(world);
+  world.undo();assert.ok(!world.falls);world.redo();assert.ok(world.falls);
+  world.commit([],true);restore(world,saved,true);assert.ok(world.falls);
+  world.toggleFall(n);assert.ok(!world.falls);
+});
+test('generated landscape fields are repeatable, varied and seasonal',()=>{
+  for(const season of Object.keys(seasons)){
+    world.configure(season);randomize(world,5);
+    const {relief,paint}=world.terrain;
+    assert.ok(relief.some(Boolean)&&paint.some(Boolean));
+    randomize(world,6);assert.notDeepEqual(world.terrain.relief,relief);
+    randomize(world,5);
+    assert.deepEqual(world.terrain.relief,relief);assert.deepEqual(world.terrain.paint,paint);
+  }
+});

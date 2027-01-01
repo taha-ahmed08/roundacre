@@ -132,7 +132,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
 | M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
-| M6 | M1–M4 approved, M5 in review | Shared Build catalogue and asset expansion |
+| M6 | M1–M5 approved, M6 in review | Shared Build catalogue and asset expansion |
 | M7 / M7.1 | Approved (v0.7.0) | Performance, stability, multiple displays, local weather and world generation |
 | M8 | Complete (v1.0.0) | Apple Silicon packaging and login startup for v1.0 |
 
@@ -449,7 +449,7 @@ Villagers prefer nearby path samples and can tend garden beds or crops, fish fro
 
 All 42 tests passed including saved placement across seasons, habitat, destinations, fence blocking, sleep cycles and insect limits. Browser checks covered thumbnails, search, favourites, day/night insects and pause. The single-display native check passed including suspension recovery. All 16 saved JSON files matched after reinstall and launch. Comprehensive performance measurements remain deferred to M9.
 
-## Unified catalogue M5 — advanced object customization, awaiting approval
+## Unified catalogue M5 — advanced object customization, approved
 
 Select one prop to change its size within asset-specific limits. Cottages, barns, greenhouses and cabins also expose roof and wall colours. Reset appearance restores original colours and size if the footprint fits. Fences and jetties retain their authored dimensions. Path and water draw and erase tools each offer 60–160% width.
 
@@ -458,3 +458,13 @@ Shift-click toggles group membership. Drag a member to move the group, Q/R to ro
 Version 1 saves and exports optionally append appearance to prop records and width to water strokes. Old records default to authored size, colours and brush width. Path width is baked into the existing distance field. Shared vertex ranges mark paintable surfaces. Batched geometry carries the tints and uniform transforms, including scaled motion, footprints and shadows. No additional wallpaper draw calls are needed.
 
 All 47 tests passed including legacy saves, import validation, customized actors, group rollback, drawn structures, undo, brush widths and 96 seeded worlds. The browser check covered contextual controls, group edits and width changes. Single-display native checks passed. The reinstalled app launched with all 16 saved JSON files unchanged. Comprehensive benchmarks remain deferred to M9.
+
+## Unified catalogue M6 — advanced landscaping, awaiting approval
+
+Build → Terrain adds Raise, Lower, Smooth and Flatten with adjustable size and strength. Repeat strokes for taller peaks or deeper valleys. Flatten samples the starting height. Grass paint restores the original grass. Dirt, Sand, Stone and seasonal Blossom, Clover, Leaves or Snow tint the existing vertices beneath paths. Click Waterfall on a high bank near water to add a static cascade. Click near its source again to remove it.
+
+The original 37,446 terrain vertices and triangle indices stay fixed. A shared 9,602-point cube lattice samples radial offsets from −0.72 to +1.75 world units with shared seam values. Water keeps its original level and elevation fades near banks. Up to eight static waterfall sources share one optional mesh without casting shadows. They need a short downhill route into water and disappear if the bank becomes unsuitable. There is no flow simulation or stacked water levels.
+
+Brush previews update the touched region. On release one undo entry captures the terrain and resampled props and runs. Steep foundation changes revert. Ground travel checks slopes and interpolates route normals. Existing paths follow the surface. Seeded generation adds ridges, valleys, rocky outcrops and painted shores, reducing relief if placement checks fail. Version 1 saves optionally include bounded height and paint buffers and waterfall anchors. Unedited worlds retain their previous format. No continuous terrain rebuilds or performance mode changes.
+
+52 tests passed including seams, poles, bounds, cancellation, slope rejection, paint and elevation imports, object and fence heights, water level, cascades and seeded variation. Browser brush and undo checks and single-display native recovery checks passed. Reinstalled and launched with all 16 saved JSON files unchanged. Comprehensive performance measurements remain deferred to M9.

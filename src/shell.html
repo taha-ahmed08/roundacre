@@ -52,10 +52,10 @@ body:not(.editing) #save-error{display:none}
 #rotation{font:inherit;color:inherit;background:#ffffff0a;border:0;border-radius:10px;padding:7px 4px;color-scheme:dark;cursor:pointer}
 @media(max-width:450px){#tools button svg{width:14px}#tools #build svg,#tools #world svg,#tools .line{display:none}}
 #tools .line{height:19px;width:1px;background:#ffffff29;margin:0 2px}
-#workbench #properties,#workbench #brush-width{gap:10px;padding:6px 10px;font-size:12px;flex-wrap:wrap;justify-content:center;max-width:94vw}
-#properties label,#brush-width label{display:flex;align-items:center;gap:5px}
+#workbench #properties,#workbench #brush-width,#workbench #land-brush{gap:10px;padding:6px 10px;font-size:12px;flex-wrap:wrap;justify-content:center;max-width:94vw}
+#properties label,#brush-width label,#land-brush label{display:flex;align-items:center;gap:5px}
 #properties input[type=color]{width:24px;height:24px;border:0;background:none;padding:0;cursor:pointer}
-#properties input[type=range],#brush-width input{accent-color:#ffda94;width:92px}
+#properties input[type=range],#brush-width input,#land-brush input{accent-color:#ffda94;width:92px}
 #properties output,#brush-width output{width:34px;font-variant-numeric:tabular-nums}
 #workbench #reset-look{color:#ffda94;font-size:18px;width:27px;height:27px;padding:0}
 #workbench #drawer{display:block;width:min(317px,94vw);padding:9px}
@@ -188,6 +188,10 @@ body.holding main{cursor:grabbing}
     <label>Roof <input id="roof" type="color"></label>
     <label>Walls <input id="walls" type="color"></label>
     <button id="reset-look" title="Reset appearance" aria-label="Reset appearance">↺</button>
+  </div>
+  <div id="land-brush" hidden>
+    <label>Size <input id="land-size" type="range" min=".75" max="3.5" step=".25" value="1.75"></label>
+    <label>Strength <input id="land-strength" type="range" min="10" max="100" step="5" value="65"></label>
   </div>
   <div id="brush-width" hidden>
     <label>Width <input id="width-factor" type="range" min=".6" max="1.6" step=".1" value="1"><output id="width-value">100%</output></label>

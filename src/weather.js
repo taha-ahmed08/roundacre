@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {random,V} from './models.js';
-import {height,waterDistance} from './terrain.js';
+import {groundHeight} from './terrain.js';
 
 // Planet-local coordinates keep depth testing and orbital transforms shared.
 export function precipitation(planet,type){
@@ -22,7 +22,7 @@ export function precipitation(planet,type){
     const n=leaves?trees[i%trees.length].point.clone().normalize():V(r*Math.sin(a),y,r*Math.cos(a));
     const side=V().crossVectors(n,Math.abs(n.y)>.9?V(1):V(0,1)).normalize().applyAxisAngle(n,rand(0,6.283));
     if(leaves)n.addScaledVector(side,rand(.06,.12)).normalize();
-    const base=height(n,waterDistance(n,planet.blank,planet.terrain.ponds));
+    const base=groundHeight(planet,n);
     return {n,side,base,phase:rand(),rate:rain?rand(.85,1.5):rand(.14,.26),span:rand(1.6,3.05)};
   });
   const v=V();

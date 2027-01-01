@@ -2,6 +2,7 @@ import * as T from 'three';
 import {V,basis,paint} from './models.js';
 import {seasons,species} from './seasons.js';
 import {geometryFor,pose} from './world.js';
+import {landscapeTools,paintTools,palette,seasonalName} from './landscape.js';
 import {height} from './terrain.js';
 
 import Spring from './seasons/Spring.webp';
@@ -14,7 +15,7 @@ const groups={
   Buildings:['Cottage','Blue roof','Windmill','Jetty','Rose cottage','Log cabin','Greenhouse','Barn','Gazebo','Bridge'],
   Nature:['Pine','Cherry tree','Apple tree','Tree','Shrub','Grass','Reeds','Lily pad','Birch','Lavender','Sunflower','Vegetable garden','Crop field'],
   Animals:[...species,'Hen'],
-  Terrain:['Water','Erase water','Draw path','Erase path'],
+  Terrain:['Water','Erase water','Draw path','Erase path',...landscapeTools,'Waterfall'],
   Decorations:['Villager','Gardener','Rowboat','Fence','Flower','Rock','Pebble',...seasons.Autumn.decor,'Bench','Picnic table','Lantern','Fountain']
 };
 const paths={
@@ -46,6 +47,7 @@ function icon(button,key,title){
 function patch(planet,name){
   const grid=new T.PlaneGeometry(4.2,4.2,40,40);
   const pos=grid.attributes.position,land=[],color=[],indices=[];
+  const colorPatch=palette(planet.theme)[paintTools.indexOf(name)];
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=-pos.getY(i),n=V(x,10,z).normalize();
     let bank=5;
@@ -56,8 +58,19 @@ function patch(planet,name){
     let path=Math.abs(x-.48*Math.sin(1.5*z))-.52;
     if(name==='Erase path')path=Math.max(path,.57-Math.abs(z));
     land.push(name.endsWith('path')?path:2,bank,1);
-    color.push(.34,.65,.085);
-    pos.setXYZ(i,x,height(n,bank)-10,z);
+    if(colorPatch)color.push(...colorPatch.toArray());
+    else color.push(.34,.65,.085);
+    const peak=Math.max(0,1-(x*x+z*z)*.25)**2;
+    let h=height(n,bank)-10;
+    if(name==='Raise')h+=peak*1.5;
+    if(name==='Lower')h-=peak*1.2;
+    if(name==='Smooth')h=.56*peak;
+    if(name==='Flatten')h=Math.min(.48,1.8*peak);
+    if(name==='Waterfall'){
+      h=.65-.42*z;
+      land[land.length-2]=Math.abs(x)-.4;
+    }
+    pos.setXYZ(i,x,h,z);
   }
   for(let i=0;i<grid.index.count;i+=3){
     const a=grid.index.getX(i);
@@ -133,7 +146,7 @@ export function inventory(planet,choose,replace,switchSeason,store){
     for(const tab of tabs)tab.setAttribute('aria-selected',!q&&!collection&&tab.title===category);
     for(const key of ['favourites','recent'])$(key).setAttribute('aria-pressed',collection===key);
     seasonal.setAttribute('aria-pressed',filtered);
-    const visible=entries.filter(e=>(!filtered||inSeason(e))&&e.name.toLowerCase().includes(q)&&
+    const visible=entries.filter(e=>(!filtered||inSeason(e))&&(e.name+' '+e.tile.textContent).toLowerCase().includes(q)&&
       (collection==='recent'?recent.includes(e.name):collection?favourites.has(e.name):q||e.group===category));
     if(collection==='recent')visible.sort((a,b)=>recent.indexOf(a.name)-recent.indexOf(b.name));
     const missing=visible.filter(e=>!e.tile.querySelector('img'));
@@ -167,7 +180,7 @@ export function inventory(planet,choose,replace,switchSeason,store){
         const asset=name==='Cottage'?choices[1]:name==='Blue roof'?choices[2]:
           choices.sort((a,b)=>a.radius-b.radius)[Math.floor(choices.length*.35)];
         const tile=document.createElement('button');
-        tile.title=name;tile.textContent=name==='Vegetable garden'?'Veg garden':name;
+        tile.title=name;tile.textContent=name==='Vegetable garden'?'Veg garden':name==='Seasonal'?seasonalName(planet.theme):name;
         tile.onclick=()=>{close();choose(name,['Fence','Jetty'].includes(name)?null:asset)};
         const wrap=document.createElement('div'),star=document.createElement('button');
         wrap.className='entry';tile.className='asset';star.className='star';

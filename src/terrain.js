@@ -1,3 +1,4 @@
+import {liftAt,landscapeStroke,palette} from './landscape.js';
 import * as T from 'three';
 import {V,rad,rnd,random,sphere,basis} from './models.js';
 const {sin,cos,max,min,sqrt} = Math;
@@ -44,11 +45,24 @@ export function trail(n){
   return distance+.038*sin(n.x*43+sin(n.z*34))*cos(n.y*36);
 }
 const hills=[[-12,43,.43],[29,58,.47],[-69,16,.32],[90,-2,.46],[48,-28,.39],[167,31,.43],[-129,-3,.44],[130,-56,.46],[-52,-68,.47]].map(([x,y,h])=>[sphere(x,y),h]);
-export function height(n,s=shore(n)){
+export function height(n,s=shore(n),relief){
   const {x,y,z}=n;
   let h=10.01+.114*sin(7*x+2*y)*cos(8*y-4*z)+.10*sin(9*z+5*y)*cos(x*11+z)+.045*sin(17*x+8*z)*sin(y*15-z*5);
   for(const [p,a] of hills)h+=a*max(0,1-n.distanceToSquared(p)*4.8)**2;
-  return sea+.055*smooth(s,0,.10)+(h-sea-.055)*smooth(s,.075,.68);
+  return sea+.055*smooth(s,0,.10)+(h-sea-.055)*smooth(s,.075,.68)+(relief?liftAt(n,relief,s):0);
+}
+export function groundHeight(planet,n){
+  return height(n,waterDistance(n,planet.blank,planet.terrain.ponds),planet.terrain.relief);
+}
+
+// Estimate the tangent from four nearby samples on edited ground.
+export function groundNormal(planet,n){
+  if(!planet.terrain.relief)return n;
+  const x=V().crossVectors(n,Math.abs(n.y)>.95?V(1):V(0,1)).normalize();
+  const z=V().crossVectors(n,x);
+  const sample=(axis,d)=>groundHeight(planet,n.clone().addScaledVector(axis,d).normalize());
+  const dx=sample(x,-.016)-sample(x,.016),dz=sample(z,-.016)-sample(z,.016);
+  return n.clone().addScaledVector(x,dx/.32).addScaledVector(z,dz/.32).normalize();
 }
 // Each starter asset owns the shade samples it generated.
 export const patches=[];
@@ -137,6 +151,31 @@ export function ground(blank=false,theme={}){
   };
   const mesh=new T.Mesh(geo,mat);
   mesh.receiveShadow=mesh.castShadow=true;
+  let relief;
+  const swatches=palette(theme);
+  function tint(i,value){
+    c.copy(dark).lerp(light,tints[i]);
+    if(value)c.lerp(swatches[value%8],(value>>3)/31);
+    colors.setXYZ(i,c.r,c.g,c.b);
+  }
+  mesh.paint=values=>{
+    for(let i=0;i<directions.length;i++)tint(i,values?.[i]);
+    colors.needsUpdate=true;
+  };
+  mesh.beginLandscape=(terrain,tool,radius,strength,empty=blank)=>
+    landscapeStroke(terrain,tool,radius,strength,directions,n=>height(n,waterDistance(n,empty,terrain.ponds)));
+  mesh.previewLandscape=(stroke,cap)=>{
+    const painting=stroke.key==='paint';
+    const limit=2*(cap.start.distanceToSquared(cap.end)+(cap.radius*.1)**2);
+    for(let i=0;i<directions.length;i++){
+      const n=directions[i];
+      if(n.distanceToSquared(cap.start)>limit)continue;
+      if(painting)tint(i,stroke.values[i]);
+      else pos.setXYZ(i,...n.clone().multiplyScalar(height(n,params.getY(i),stroke.values)).toArray());
+    }
+    if(painting)colors.needsUpdate=true;
+    else {pos.needsUpdate=true;geo.boundingSphere=null}
+  };
   mesh.readPath=()=>Float32Array.from(directions,(_,i)=>geo.attributes.land.getX(i));
   mesh.restorePath=values=>{
     const {land}=geo.attributes;
@@ -170,17 +209,18 @@ export function ground(blank=false,theme={}){
         if(sq>waterReach(width))continue;
         const d=brushBank(land.getY(i),sqrt(sq)*10,erase,width);
         if(d===land.getY(i))continue;
-        position.setXYZ(i,...n.clone().multiplyScalar(height(n,d)).toArray());
+        position.setXYZ(i,...n.clone().multiplyScalar(height(n,d,relief)).toArray());
         land.setY(i,d);
       }
     }
     position.needsUpdate=land.needsUpdate=true;
     geo.boundingSphere=null;
   };
-  mesh.sculpt=ponds=>{
+  mesh.sculpt=(ponds,values=relief)=>{
+    relief=values;
     const {position,land}=geo.attributes;
     directions.forEach((n,i)=>{
-      const bank=waterDistance(n,blank,ponds),h=height(n,bank);
+      const bank=waterDistance(n,blank,ponds),h=height(n,bank,relief);
       position.setXYZ(i,n.x*h,n.y*h,n.z*h);
       land.setY(i,bank);
     });
