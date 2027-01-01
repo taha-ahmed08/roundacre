@@ -11,7 +11,7 @@ import {V,paint} from './models.js';
 const $=id=>document.getElementById(id);
 const aqua=0x6effcd,red=0xff594f,gold=0xffda79;
 
-export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSeason,store,refreshClock){
+export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSeason,store,refreshClock,galleryUI){
   const dialog=$('confirm-world');
   let held=null,invalid=false,selection=[],pendingGroup=null;
   const widths={'Draw path':1,'Erase path':1,Water:1,'Erase water':1};
@@ -47,7 +47,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     select(null);
     if(asset){repeat=true;begin(planet.fresh(asset))}
     else if(name){tool=name;properties();document.body.classList.add('placing');controls()}
-  },replaceWorld,name=>{select(null);return switchSeason(name)},store);
+  },replaceWorld,name=>{select(null);return switchSeason(name)},store,galleryUI);
 
   const drawing=()=>['Water','Erase water','Fence','Jetty'].includes(tool);
   let rails=null;
@@ -388,6 +388,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
   }
   function setEnabled(value){
     drop(false);
+    if($('gallery-dialog').open)$('gallery-dialog').close('cancel');
     if(dialog.open)dialog.close('cancel');
     enabled=value;dragging=false;
     document.body.classList.toggle('editing',value);
@@ -395,6 +396,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     queueMicrotask(refreshClock);
   }
   function cancel(){
+    if($('gallery-dialog').open){$('gallery-dialog').close('cancel');return}
     if(dialog.open){dialog.close('cancel');return}
     if(panels.open){panels.close();return}
     if(held||stroke){drop(false);return}
@@ -423,8 +425,8 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
   function replaceWorld(action){
     $('question').textContent=action+'?';
     const blank=action==='Clear World';
-    $('explain').textContent=(blank?'Remove every object, path and pond from this season.':
-      'Replace this season with a new landscape, homes and wildlife.')+' You can undo this change.';
+    $('explain').textContent=(blank?'Remove every object, path and pond from this world.':
+      'Replace this world with a new landscape, homes and wildlife.')+' You can undo this change.';
     dialog.returnValue='cancel';
     dialog.onclose=()=>{
       if(dialog.returnValue!=='yes'||!enabled)return;

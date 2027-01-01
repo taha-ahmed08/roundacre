@@ -1060,3 +1060,37 @@ test('generated landscape fields are repeatable, varied and seasonal',()=>{
     assert.deepEqual(world.terrain.relief,relief);assert.deepEqual(world.terrain.paint,paint);
   }
 });
+
+import {activeId,readGallery,reviseGallery,validGallery,emptyWorld} from '../src/gallery.js';
+
+test('gallery adopts existing slots in place and remembers each seasonal selection',()=>{
+  const legacy=readGallery({read:key=>key==='active'?'Winter':null},assert.fail);
+  assert.equal(activeId(legacy),'Winter');
+  let g=legacy;
+  for(const season of Object.keys(g.selected)){
+    g=reviseGallery(g,'season',season);
+    assert.equal(activeId(g),season);
+    g=reviseGallery(g,'duplicate','Hillside');
+    assert.throws(()=>reviseGallery(g,'create',' hillside '));
+    assert.equal(validGallery(g),true);
+  }
+  const restored=readGallery({read:key=>key==='gallery'?{}:g},()=>{});
+  assert.equal(activeId(reviseGallery(restored,'season','Winter')),g.selected.Winter);
+  assert.throws(()=>reviseGallery(g,'select','Summer/../settings'));
+  assert.equal(legacy.entries.length,4);
+});
+test('gallery rename keeps identity and deletion always leaves a usable slot',()=>{
+  let g=readGallery({read:()=>null},assert.fail);
+  g=reviseGallery(g,'create','Lake');
+  const id=activeId(g);
+  g=reviseGallery(g,'rename',' Cove ');
+  assert.equal(activeId(g),id);
+  assert.equal(g.entries.at(-1).name,'Cove');
+  g=reviseGallery(g,'delete');
+  assert.equal(activeId(g),'Summer');
+  g=reviseGallery(g,'delete');
+  assert.notEqual(activeId(g),'Summer');
+  assert.equal(g.entries.length,4);
+  assert.equal(validGallery(g),true);
+  assert.deepEqual(emptyWorld().items,[]);
+});

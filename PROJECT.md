@@ -132,7 +132,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
 | M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
-| M6 | M1–M5 approved, M6 in review | Shared Build catalogue and asset expansion |
+| M6 | M1–M6 approved, M7 in review | Shared Build catalogue and asset expansion |
 | M7 / M7.1 | Approved (v0.7.0) | Performance, stability, multiple displays, local weather and world generation |
 | M8 | Complete (v1.0.0) | Apple Silicon packaging and login startup for v1.0 |
 
@@ -459,7 +459,7 @@ Version 1 saves and exports optionally append appearance to prop records and wid
 
 All 47 tests passed including legacy saves, import validation, customized actors, group rollback, drawn structures, undo, brush widths and 96 seeded worlds. The browser check covered contextual controls, group edits and width changes. Single-display native checks passed. The reinstalled app launched with all 16 saved JSON files unchanged. Comprehensive benchmarks remain deferred to M9.
 
-## Unified catalogue M6 — advanced landscaping, awaiting approval
+## Unified catalogue M6 — advanced landscaping, approved
 
 Build → Terrain adds Raise, Lower, Smooth and Flatten with adjustable size and strength. Repeat strokes for taller peaks or deeper valleys. Flatten samples the starting height. Grass paint restores the original grass. Dirt, Sand, Stone and seasonal Blossom, Clover, Leaves or Snow tint the existing vertices beneath paths. Click Waterfall on a high bank near water to add a static cascade. Click near its source again to remove it.
 
@@ -468,3 +468,11 @@ The original 37,446 terrain vertices and triangle indices stay fixed. A shared 9
 Brush previews update the touched region. On release one undo entry captures the terrain and resampled props and runs. Steep foundation changes revert. Ground travel checks slopes and interpolates route normals. Existing paths follow the surface. Seeded generation adds ridges, valleys, rocky outcrops and painted shores, reducing relief if placement checks fail. Version 1 saves optionally include bounded height and paint buffers and waterfall anchors. Unedited worlds retain their previous format. No continuous terrain rebuilds or performance mode changes.
 
 52 tests passed including seams, poles, bounds, cancellation, slope rejection, paint and elevation imports, object and fence heights, water level, cascades and seeded variation. Browser brush and undo checks and single-display native recovery checks passed. Reinstalled and launched with all 16 saved JSON files unchanged. Comprehensive performance measurements remain deferred to M9.
+
+## Unified catalogue M7 — Personal World Gallery, awaiting approval
+
+World shows saved worlds for the selected season. New starts empty. Rename retains the save ID. Duplicate copies the current layout and view. Delete requires confirmation and creates an empty replacement if the last world in a season is deleted. Clear, Randomize, undo and single-world import/export operate on the current world. Calendar changes return to each season’s last selection.
+
+The shared version 1 gallery index in `src/gallery.js` stores names, stable IDs, active season and per-season selections. Legacy seasonal IDs reuse existing saves, backups and views in place. Changes flush edits before switching and persist new records before publishing the index. The gallery has its own fallback index. World files retain the existing v1 schema. The storage adapter in `src/saves.js` separates browser storage from native disk access. Only the selected world and recovery record are fetched on demand. Opening the gallery caches a 112 px preview of the active scene when needed. No additional render loop or website.
+
+Validation passed with 54 Node tests, an isolated Chrome gallery walkthrough and native `--check` including duplicate/delete, seasonal switching, write failure, recovery and suspension. Rebuilt and reinstalled the signed app. All 16 existing JSON files matched their prelaunch SHA-256 hashes. Comprehensive benchmarking remains scheduled for M9.

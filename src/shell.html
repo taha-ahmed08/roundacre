@@ -76,6 +76,19 @@ body:not(.editing) #save-error{display:none}
 #tiles button{flex-direction:column;gap:3px;background:#ffffff0c;padding:5px 0 7px;height:85px;font-size:11px;white-space:nowrap}
 #tiles img{width:56px;height:56px;pointer-events:none}
 #workbench #world-options{display:block;width:min(370px,94vw);padding:9px}
+#workbench #world-options{max-height:calc(100vh - 110px);overflow:auto}
+#world-list{display:flex;gap:5px;overflow-x:auto;margin:9px 0 4px;padding:6px 0;border-top:1px solid #ffffff21}
+#workbench #world-list button{flex:none;width:84px;height:auto;flex-direction:column;padding:5px;gap:3px;font-size:11px}
+#world-list img{width:54px;height:54px}
+#world-list span{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#workbench #world-list [aria-current]{background:#f6d59b20;color:#ffda94;box-shadow:inset 0 0 0 1px #f4d296}
+#gallery-actions{display:flex;gap:3px}
+#workbench #gallery-actions button{flex:1;height:27px;font-size:12px;background:#ffffff0c;padding:0 5px}
+#workbench #gallery-actions button:last-child{color:#ffaaa5}
+#gallery-dialog input{box-sizing:border-box;width:100%;padding:9px;font:inherit;border:1px solid #ffffff40;border-radius:9px;color:inherit;background:#ffffff10}
+#gallery-dialog p{overflow-wrap:anywhere}
+#gallery-dialog #gallery-ok{background:#f4d296;color:#162034}
+#gallery-dialog #gallery-ok.danger{background:#ffaaa5}
 #world-seasons{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
 #world-seasons button{position:relative;flex-direction:column;height:auto;gap:4px;padding:7px 0;font-size:12px;background:#ffffff0c}
 #world-seasons img{width:min(61px,16vw,16vh);aspect-ratio:1;object-fit:contain;pointer-events:none}
@@ -100,13 +113,13 @@ body.editing main{cursor:pointer}
 body.placing main{cursor:crosshair}
 body.editing main:active{cursor:grabbing}
 @media(max-width:420px){#workbench button{padding:0 7px}#workbench{bottom:2vh}}
-#confirm-world{color:#faf2df;background:#111c32;border:1px solid #ffffff30;border-radius:20px;padding:24px;width:min(90vw,360px)}
-#confirm-world::backdrop{background:#030819a8}
-#confirm-world h2{font:23px Georgia;margin:0}
-#confirm-world p{font-size:14px;line-height:1.5;color:#c2c9dc;margin:14px 0 24px}
-#confirm-world form{display:flex;justify-content:flex-end;gap:10px}
-#confirm-world button{width:auto;padding:0 16px;border-radius:12px}
-#confirm-world #replace{background:#f4d296;color:#162034}
+:is(#confirm-world,#gallery-dialog){color:#faf2df;background:#111c32;border:1px solid #ffffff30;border-radius:20px;padding:24px;width:min(90vw,360px)}
+:is(#confirm-world,#gallery-dialog)::backdrop{background:#030819a8}
+:is(#confirm-world,#gallery-dialog) h2{font:23px Georgia;margin:0}
+:is(#confirm-world,#gallery-dialog) p{font-size:14px;line-height:1.5;color:#c2c9dc;margin:14px 0 24px}
+:is(#confirm-world,#gallery-dialog) form{display:flex;justify-content:flex-end;gap:10px}
+:is(#confirm-world,#gallery-dialog) button{width:auto;padding:0 16px;border-radius:12px}
+:is(#confirm-world,#gallery-dialog) #replace{background:#f4d296;color:#162034}
 
 body.holding main{cursor:grabbing}
 #workbench #prefs{display:block;width:min(315px,94vw);padding:9px 12px;max-height:65vh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;color-scheme:dark}
@@ -180,6 +193,8 @@ body.holding main{cursor:grabbing}
   </div>
   <div id="world-options" hidden>
     <div id="world-seasons"></div>
+    <div id="world-list" aria-label="Saved worlds"></div>
+    <div id="gallery-actions"><button data-action="create">New</button><button data-action="rename">Rename</button><button data-action="duplicate">Duplicate</button><button data-action="delete">Delete</button></div>
     <div id="world-actions"></div>
   </div>
   <div id="hint" hidden><span id="feedback" role="status"></span><button id="cancel"></button></div>
@@ -210,6 +225,12 @@ body.holding main{cursor:grabbing}
     <button id="done"></button>
   </div>
 </aside>
+<dialog id="gallery-dialog" aria-labelledby="gallery-title">
+  <h2 id="gallery-title"></h2>
+  <p id="gallery-message"></p>
+  <p><input form="gallery-form" id="world-name" aria-label="World name" maxlength="40" required autocomplete="off"></p>
+  <form method="dialog" id="gallery-form"><button value="cancel" formnovalidate>Cancel</button><button id="gallery-ok" value="yes">Save</button></form>
+</dialog>
 <dialog id="confirm-world" aria-labelledby="question">
   <h2 id="question"></h2>
   <p id="explain"></p>

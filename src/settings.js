@@ -129,7 +129,7 @@ export function settings(p,store,planet,api){
   }
   button('Reset View',()=>{api.reset();sync()});
   section('World Data');
-  group.insertAdjacentHTML('beforeend','<small>Import replaces the active season. Undo restores your previous layout.</small>');
+  group.insertAdjacentHTML('beforeend','<small>Import replaces the active world. Undo restores your previous layout.</small>');
   button('Export…',()=>{
     const text=JSON.stringify({season:api.season(),world:serialize(planet)});
     if(WALLPAPER)window.webkit.messageHandlers.exportWorld.postMessage(text);
@@ -139,7 +139,9 @@ export function settings(p,store,planet,api){
     }
   });
   file('Import…','.json,application/json',async f=>{
+    const target=api.worldId();
     const data=await readImport(f);
+    if(!target||target!==api.worldId())throw Error('World changed during import');
     if(data.season!==api.season())throw Error('Choose the matching season first.');
     restore(planet,data.world,true);api.imported();$('notice').textContent='Imported';
   });

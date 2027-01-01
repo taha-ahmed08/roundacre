@@ -6,10 +6,13 @@ import {random,V,pi,glow} from './models.js';
 import {storage,serialize,restore,readView,worldWriter,loadSeason} from './saves.js';
 import {budget} from './pacing.js';
 import {Orbit} from './orbit.js';
-import {seasons} from './seasons.js';
 import {Planet} from './world.js';
 import {editor} from './editor.js';
 
+import {readGallery,reviseGallery,activeId,validGallery,emptyWorld} from './gallery.js';
+
+window.orbitReady=start();
+async function start(){
 const $=s=>document.querySelector(s);
 if(WALLPAPER) {
   $('header').style.display='none';
@@ -98,14 +101,13 @@ function recoveryError(error){
 const store=storage(WALLPAPER,saveError,recoveryError);
 const p=readSettings(store.read('settings'),recoveryError);
 let environmentTime=0,desktopPhoto='';
-const savedSeason=store.read('active');
-let season=typeof savedSeason==="string"&&Object.hasOwn(seasons,savedSeason)?savedSeason:'Summer';
+let gallery=readGallery(store,recoveryError),season=gallery.season,worldKey=activeId(gallery);
+let thumbnailDirty=true,readFailed=false;
 const writer=worldWriter(()=>serialize(planet),async data=>{
-  const value=JSON.stringify(data),key=season;
-  const ok=await window.webkit.messageHandlers.worldSave.postMessage({key,value,previous:previousWorld});
+  const value=JSON.stringify(data),key=worldKey;
+  const ok=await store.saveRecord(key,value,previousWorld);
   if(ok!==true)return false;
-  if(previousWorld)window.orbitFiles[key+'-backup']=previousWorld;
-  window.orbitFiles[key]=previousWorld=value;
+  previousWorld=value;
   if($('#save-error').dataset.pending){
     $('#save-error').hidden=true;delete $('#save-error').dataset.pending;
   }
@@ -117,10 +119,15 @@ const writer=worldWriter(()=>serialize(planet),async data=>{
 });
 let browserDirty=false;
 function saveBrowser(){
-  if(browserDirty&&store.write(season,serialize(planet)))browserDirty=false;
+  if(browserDirty)try{
+    const value=JSON.stringify(serialize(planet));
+    store.saveRecord(worldKey,value,previousWorld);previousWorld=value;browserDirty=false;
+  }catch(error){saveError(error)}
   return !browserDirty;
 }
 planet.onChange=()=>{
+  if(readFailed)return saveError(Error("Unable to read current save"));
+  thumbnailDirty=true;
   if(WALLPAPER)return writer.change();
   browserDirty=true;saveBrowser();
 };
@@ -135,7 +142,7 @@ function saveView(){
   clearTimeout(saveTimer);
   const current=desktopView||{cx,cy,scale:targetZoom};
   if(screenID)frames[screenID]={...current};
-  return store.write('view-'+season,{...current,frames,
+  return store.write('view-'+worldKey,{...current,frames,
     orientation:target.toArray(),top:orbit.top.toArray(),mode:orbit.mode});
 }
 function flush(){
@@ -144,28 +151,23 @@ function flush(){
   return saved===true?saveView():saved.then(ok=>ok&&saveView());
 }
 function scheduleView(){
+  thumbnailDirty=true;
   clearTimeout(saveTimer);saveTimer=setTimeout(saveView,350);
 }
-function loadWorld(){
+function loadWorld(records){
   planet.configure(season);
-  if(WALLPAPER){
-    const result=loadSeason(planet,season,window.orbitFiles,recoveryError);
-    previousWorld=result.value;
-    if(result.recovered){
-      $('#save-error').hidden=false;
-      $('#save-error').textContent='Recovered '+season+' from backup';
-      if(!window.replica)writer.change();
-    }
-    loadView();return;
+  const result=loadSeason(planet,worldKey,records,recoveryError);
+  previousWorld=result.value;
+  if(result.recovered){
+    $('#save-error').hidden=false;
+    $('#save-error').textContent='Recovered '+season+' from backup';
+    if(!window.replica)planet.onChange();
   }
-  const data=store.read(season);
-  if(data){
-    try{restore(planet,data)}catch(error){recoveryError(error)}
-  }
+  thumbnailDirty=true;
   loadView();
 }
 function loadView(){
-  const view=readView(store.read('view-'+season),recoveryError);
+  const view=readView(store.read('view-'+worldKey),recoveryError);
   frames=view.frames&&typeof view.frames==='object'&&!Array.isArray(view.frames)?view.frames:{};
   defaultFrame={cx:view.cx,cy:view.cy,scale:view.scale};
   if(window.orbitScreens)for(const s of window.orbitScreens)frames[s.id]??={...defaultFrame};
@@ -183,27 +185,82 @@ function selectFrame(id){
   if(!desktopView||prefs.adjusting){position(f.cx,f.cy);targetZoom=zoom=f.scale}
   prefs.sync();redraw();
 }
-let switching=false;
-async function switchSeason(name,automatic=false){
-  if(switching)return false;
-  const saved=flush();
-  if(saved!==true){
-    switching=true;
-    const ok=await saved;
-    switching=false;
-    if(!ok||writer.dirty())return false;
-    if(automatic&&(edit.enabled||paused||!p.calendar||name!==calendarSeason()))return false;
-    edit.clear();
-  }
-  season=name;
-  loadWorld();
-  store.write('active',season);
-  changed=true;wake();return true;
+let switching=false,operation;
+function switchSeason(name,automatic=false){
+  return changeGallery('season',name,automatic);
 }
-loadWorld();
+function changeGallery(action,value,automatic=false){
+  if(switching)return Promise.resolve(false);
+  switching=true;
+  $('#workbench').inert=true;
+  operation=performChange(action,value,automatic).catch(error=>{
+    saveError(error);return false;
+  }).finally(()=>{
+    switching=false;$('#workbench').inert=false;
+  });
+  return operation;
+}
+async function performChange(action,value,automatic){
+  const next=reviseGallery(gallery,action,value);
+  const id=activeId(next),old=worldKey;
+  if(!await flush()||writer.dirty()||browserDirty)return false;
+  const fresh=!gallery.entries.some(e=>e.id===id);
+  let records;
+  if(fresh){
+    const data=action==='duplicate'?serialize(planet):emptyWorld();
+    const text=JSON.stringify(data);
+    if(!await store.saveRecord(id,text,null))return false;
+    records={[id]:text};
+    if(action==='duplicate'){
+      if(!store.write('view-'+id,store.read('view-'+old)))return false;
+      const cached=store.read('thumb-'+old);
+      if(cached)store.write('thumb-'+id,cached);
+    }
+  }else if(id!==old)records=await store.load(id);
+  if(automatic&&(edit.enabled||paused||!p.calendar||value!==calendarSeason()))return false;
+  if(writer.dirty()||browserDirty)return false;
+  // The selected pointer changes only after the new data is durable.
+  const text=JSON.stringify(next);
+  if(!await store.saveRecord('gallery',text,JSON.stringify(gallery)))return false;
+  gallery=next;
+  if(id!==old){
+    edit.clear();
+    readFailed=false;worldKey=id;season=gallery.season;
+    loadWorld(records);prefs.sync();redraw();
+  }
+  // Keep the recovery index in sync with world creation and deletion.
+  if(fresh||action==='delete')await store.saveRecord('gallery',text,text);
+  if(action==='delete')await store.remove(old);
+  return true;
+}
+const galleryUI={
+  current:()=>gallery,
+  change:changeGallery,
+  thumbnail(){
+    if(!thumbnailDirty)return;
+    // Render only the active planet when the gallery opens. No extra scene
+    // or animation loop, and no snapshots of the desktop or background.
+    const size=112,target=new T.WebGLRenderTarget(size,size,{colorSpace:T.SRGBColorSpace});
+    const view=camera.clone(),pixels=new Uint8Array(size*size*4);
+    view.aspect=1;view.fov=39;view.updateProjectionMatrix();
+    const old=renderer.getRenderTarget(),shadows=renderer.shadowMap.autoUpdate;
+    try{
+      renderer.shadowMap.autoUpdate=false;
+      renderer.setRenderTarget(target);renderer.render(scene,view);
+      renderer.readRenderTargetPixels(target,0,0,size,size,pixels);
+      const tile=document.createElement('canvas');tile.width=tile.height=size;
+      const ctx=tile.getContext('2d'),image=ctx.createImageData(size,size);
+      for(let y=0;y<size;y++)image.data.set(pixels.subarray(y*size*4,(y+1)*size*4),(size-1-y)*size*4);
+      ctx.putImageData(image,0,0);
+      thumbnailDirty=!store.write('thumb-'+worldKey,tile.toDataURL('image/webp',.8));
+    }catch(error){console.warn('Gallery preview unavailable',error)}
+    finally{renderer.setRenderTarget(old);renderer.shadowMap.autoUpdate=shadows;target.dispose()}
+  }
+};
+try{loadWorld(await store.load(worldKey))}catch(error){readFailed=true;saveError(error);loadWorld({})}
 const edit=editor(planet,world,camera,canvas,()=>{changed=true;wake()},()=>{
   if(WALLPAPER)window.webkit.messageHandlers.finish.postMessage(null);
-},n=>{spin.identity();orbit.setTop(n);rotation.value=orbit.mode;busy()},switchSeason,store,refreshClock);
+},n=>{spin.identity();orbit.setTop(n);rotation.value=orbit.mode;busy()},switchSeason,store,refreshClock,galleryUI);
 function redraw(){changed=true;wake()}
 function sky(){
   const el=$('#sky'),space=p.background==='Space';
@@ -232,7 +289,7 @@ function updateSettings(id){
 }
 let editorScale=1;
 const prefs=settings(p,store,planet,{
-  frame:selectFrame,season:()=>season,update:updateSettings,reset,view:()=>desktopView||{cx,cy,scale:targetZoom},
+  frame:selectFrame,season:()=>season,worldId:()=>switching?null:worldKey,update:updateSettings,reset,view:()=>desktopView||{cx,cy,scale:targetZoom},
   imported:()=>{edit.clear();redraw()},
   preview(on){
     if(WALLPAPER&&desktopView){
@@ -308,7 +365,8 @@ if(WALLPAPER){
   const hint=$('#reopen-hint');
   let hintTimer;
   window.orbit={
-    flush,saveError,
+    async flush(){if(switching)await operation;return flush()},
+    settled:()=>operation,saveError,
     login(active,hint){
       const input=$('#login');
       input.checked=active;input.disabled=false;
@@ -319,11 +377,23 @@ if(WALLPAPER){
       prefs.displays?.refresh(list);
       if(!edit.enabled)selectFrame(id);
     },
-    receive(key,value){
+    async receive(key,value){
+      if(key===worldKey){restore(planet,JSON.parse(value));redraw();return}
+      if(key==='gallery'){
+        const next=JSON.parse(value);
+        if(!validGallery(next))return;
+        gallery=next;
+        const id=activeId(next);
+        if(id!==worldKey){
+          const records=await store.load(id);
+          if(activeId(gallery)!==id)return;
+          worldKey=id;season=gallery.season;loadWorld(records);redraw();
+        }
+        return;
+      }
+      if(/^(Spring|Summer|Autumn|Winter)(-|$)/.test(key))return;
       window.orbitFiles[key]=value;
-      if(key==='active'){season=store.read(key);loadWorld()}
-      else if(key===season)restore(planet,store.read(key));
-      else if(key==='view-'+season)loadView();
+      if(key==='view-'+worldKey)loadView();
       else if(key==='settings'){
         const next=readSettings(store.read(key),recoveryError);
         for(const id in next)if(next[id]!==p[id]){p[id]=next[id];updateSettings(id)}
@@ -349,6 +419,7 @@ if(WALLPAPER){
     reset,
     get frames(){return renderer.info.render.frame},
     editWorld(){
+      if(switching){operation.then(()=>window.orbit.editWorld());return}
       clearTimeout(hintTimer);hint.hidden=true;
       desktopView={cx,cy,scale:targetZoom};
       prefs.displays?.refresh(window.orbitScreens);
@@ -522,7 +593,7 @@ function reset(){
 let previousTime=0;
 const distance=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)};
 main.onpointerdown=e=>{
-  if(e.button!==0)return;
+  if(switching||e.button!==0)return;
   main.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   movingPlanet=prefs.adjusting&&e.shiftKey;
   if(edit.enabled&&!prefs.adjusting){
@@ -583,6 +654,7 @@ document.onfullscreenchange=()=>{
 };
 $('#screen').onclick=fullscreen;
 window.onkeydown=e=>{
+  if(switching||$('#gallery-dialog').open)return;
   if(e.target.closest?.('#prefs')&&e.key!=='Escape')return;
   if(edit.key(e)||carrying)return;
   if((WALLPAPER||edit.enabled)&&e.key==="f")return;
@@ -603,3 +675,4 @@ canvas.addEventListener('webglcontextlost',()=>{contextLost=true;clearTimeout(cl
 canvas.addEventListener('webglcontextrestored',()=>{contextLost=false;refreshClock();resize();redraw()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshClock()});
 updateSettings('defaults');
+}

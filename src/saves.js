@@ -104,7 +104,25 @@ export function storage(native,report,corrupt=report){
     }catch(error){report(error);return false}
     return true;
   }
-  return {read,write};
+  // The host supplies records on demand. Never cache inactive world bodies.
+  async function load(id){
+    if(native)return window.webkit.messageHandlers.worldRead.postMessage(id);
+    return {[id]:localStorage.getItem(prefix+id),[id+'-backup']:localStorage.getItem(prefix+id+'-backup')};
+  }
+  function saveRecord(key,value,previous){
+    if(native)return window.webkit.messageHandlers.worldSave.postMessage({key,value,previous});
+    if(previous)localStorage.setItem(prefix+key+'-backup',previous);
+    localStorage.setItem(prefix+key,value);
+    return true;
+  }
+  async function remove(id){
+    if(native)await window.webkit.messageHandlers.worldSave.postMessage({key:id,remove:true});
+    for(const key of [id,id+'-backup','view-'+id,'thumb-'+id]){
+      if(native)delete window.orbitFiles[key];
+      else localStorage.removeItem(prefix+key);
+    }
+  }
+  return {read,write,load,saveRecord,remove};
 }
 
 export function readView(view,report){

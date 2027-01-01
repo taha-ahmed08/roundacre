@@ -119,7 +119,7 @@ function thumbnails(planet,entries){
   }
   renderer.dispose();renderer.forceContextLoss();
 }
-export function inventory(planet,choose,replace,switchSeason,store){
+export function inventory(planet,choose,replace,switchSeason,store,galleryUI){
   const drawer=$('drawer'),menu=$('world-options'),grid=$('tiles');
   const entries=[],tabs=[];
   let category='Buildings',theme;
@@ -215,7 +215,53 @@ export function inventory(planet,choose,replace,switchSeason,store){
       if(id==='build'){if(theme!==planet.theme)populate();show()}
     };
   }
+  function showGallery(){
+    galleryUI.thumbnail();
+    const g=galleryUI.current(),id=g.selected[g.season],list=$('world-list');
+    const entries=g.entries.filter(e=>e.season===g.season);
+    list.replaceChildren();
+    for(const entry of entries){
+      const tile=document.createElement('button'),image=new Image(),label=document.createElement('span');
+      const cache=store.read('thumb-'+entry.id);
+      image.src=typeof cache==='string'&&/^data:image\/(webp|png);base64,/.test(cache)?cache:previews[g.season];
+      image.alt='';label.textContent=tile.title=entry.name;
+      tile.append(image,label);
+      if(entry.id===id)tile.setAttribute('aria-current','true');
+      else tile.onclick=async()=>{close();if(await galleryUI.change('select',entry.id))populate()};
+      list.append(tile);
+    }
+    list.querySelector('[aria-current]').scrollIntoView({block:'nearest',inline:'nearest'});
+    for(const button of $('gallery-actions').children)button.onclick=()=>{
+      const dialog=$('gallery-dialog'),input=$('world-name'),ok=$('gallery-ok');
+      const action=button.dataset.action,remove=action==='delete',name=entries.find(e=>e.id===id).name;
+      $('gallery-title').textContent=button.textContent+' world';
+      $('gallery-message').textContent=remove?'Delete “'+name+'”? This cannot be undone.'+
+        (entries.length===1?' A blank world will take its place.':''):g.season+' · World name';
+      ok.textContent=remove?'Delete world':'Save';
+      ok.classList.toggle('danger',remove);
+      input.parentElement.hidden=input.disabled=remove;
+      input.value=action==='rename'?name:'';
+      input.placeholder=action==='duplicate'?name+' copy':'Name your world';
+      input.setCustomValidity('');
+      input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();ok.click()}};
+      input.oninput=()=>{
+        const used=entries.some(e=>(action!=='rename'||e.id!==id)&&e.name.toLowerCase()===input.value.trim().toLowerCase());
+        input.setCustomValidity(used?'Choose a different name':input.value.trim()?'':'Enter a world name');
+      };
+      dialog.returnValue='cancel';
+      dialog.onclose=async()=>{
+        if(dialog.returnValue!=='yes'||galleryUI.current()!==g)return;
+        if(await galleryUI.change(action,input.value)){
+          if(action==='rename')showGallery();
+          else{close();populate()}
+        }
+      };
+      dialog.showModal();
+      if(!remove){input.focus();input.select()}
+    };
+  }
   function showWorld(){
+    showGallery();
     const cards=$('world-seasons'),actions=$('world-actions');
     cards.replaceChildren();
     actions.replaceChildren();
@@ -243,7 +289,7 @@ export function inventory(planet,choose,replace,switchSeason,store){
     }
   }
   document.addEventListener('click',event=>{
-    if(!menu.hidden&&!menu.contains(event.target)&&!$('world').contains(event.target))close();
+    if(!$('gallery-dialog').contains(event.target)&&!menu.hidden&&!menu.contains(event.target)&&!$('world').contains(event.target))close();
   });
   return {close,used,get open(){return !drawer.hidden||!menu.hidden||!$('prefs').hidden}};
 }
