@@ -1,4 +1,4 @@
-# Install RoundAcre 1.1.0
+# Install RoundAcre 2.0.0
 
 Requires an Apple Silicon Mac running macOS 13 or newer. No server, account, network connection or developer tools are needed.
 
@@ -15,9 +15,7 @@ The editor opens automatically on first launch. When you finish, a one-time hint
 
 Drag the background to rotate. Choose **Build** to place a tree, then press **Esc** and drag the tree to move it. Under **Build → Terrain**, choose **Draw path** and drag across grass. Release to finish.
 
-Open **World** and click a season. The gold check marks your active world. **Restore Starter**, **Randomize** and **Clear World** affect only that season. Each asks for confirmation and supports undo.
-
-![World menu with Summer selected and three actions below the season cards](docs/world.png)
+Open **World** to choose a season and manage named worlds. **Randomize** and **Clear World** affect only the current world and support undo. Deleting a saved world is permanent.
 
 Press **Esc** or click outside to close the panel. Click the **checkmark on the toolbar** to return to your wallpaper.
 
@@ -34,13 +32,13 @@ Get the [latest installer and checksums](https://github.com/taha-ahmed08/roundac
 4. Open the gear for settings. Under **Desktop**, select displays, adjust framing or enable **Launch at Login**. Approve in System Settings → General → Login Items if prompted.
 5. Click Done to restore normal desktop interaction. Choose **Quit RoundAcre** to reveal the underlying wallpaper.
 
-RoundAcre v1.1.0 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
+RoundAcre v2.0.0 requires Apple Silicon and macOS 13 or later. Intel Macs are unsupported. This release is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block downloaded copies. Keep Gatekeeper enabled. Physical multi-monitor profiling, hot-plug and primary display changes, sustained battery testing and installation on a clean Mac remain unverified for this build.
 
 ## Data and updates
 
-Worlds and settings live in `~/Library/Application Support/Little Orbit`, outside the app. This original folder name is intentional. After upgrading, check Launch at Login under Desktop if you previously enabled it. Replacing the app leaves that folder intact. Back it up with the app closed. Settings → World Data exports the active season to JSON. Import into the matching season. The browser prototype uses separate storage.
+Worlds and settings live in `~/Library/Application Support/Little Orbit`, outside the app. This original folder name is intentional. After upgrading, check Launch at Login under Desktop if you previously enabled it. Replacing the app leaves that folder intact. Back it up with the app closed. Settings → World Data exports the active world to JSON. Import into the matching season. The web app uses separate storage.
 
-RoundAcre keeps one previous valid save per season and recovers it automatically if the current file is missing or damaged. If a write fails, leave the app running, restore disk space or permissions and retry switching seasons or quitting. Export the current world to a writable location for an extra copy.
+RoundAcre keeps one previous valid save per world and recovers it automatically if the current file is missing or damaged. If a write fails, leave the app running, restore disk space or permissions and retry switching seasons or quitting. Export the current world to a writable location for an extra copy.
 
 Imported JSON files are limited to 16 MiB, 10,000 objects, 8,192 water samples, 20,000 structure samples after subdivision and two million model vertices. Existing local saves are exempt.
 

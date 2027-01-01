@@ -1,12 +1,23 @@
 # [RoundAcre](https://github.com/taha-ahmed08/roundacre)
 
-RoundAcre is a miniature 3D farm planet available as a macOS live wallpaper and an offline browser prototype.
+[Play on the web](https://roundacre.vercel.app/) · [Download for macOS](https://github.com/taha-ahmed08/roundacre/releases/latest)
+
+RoundAcre 2.0.0 is a miniature four-season countryside you can shape, populate and watch come to life.
+
+- Search the shared Build catalogue, save favourites and place all 16 seasonal animal species year-round.
+- Sculpt hills and beaches, paint terrain, draw water, paths and fences, and customize groups of objects.
+- Generate villages, add villagers and boats, and watch local-time lighting, wildlife and weather change.
+- Keep several named worlds per season with autosave, recovery and JSON transfer.
+
+**Web** requires WebGL 2. Open the website and choose **Edit world**. No account or installation is needed. Saves belong to this browser and site. Export before clearing site data.
+
+**Mac** runs offline as a click-through wallpaper with display controls and optional Launch at Login. Saves stay on your Mac. Use **Settings → World Data** to transfer a world between platforms into the matching season.
 
 ![RoundAcre walkthrough from the globe menu to editing a Summer world and switching to Winter](docs/tour.gif)
 
 ## How to Edit Your World
 
-The editor opens automatically on first launch. When you finish, a one-time hint shows how to return.
+On Mac, the editor opens automatically on first launch. When you finish, a one-time hint shows how to return.
 
 - **Globe menu** — Click the globe at the top right of the menu bar and choose **Edit World**.
 - **Spotlight** — While RoundAcre is running, press **⌘ Space**, type **RoundAcre** and press **Return**.
@@ -17,9 +28,7 @@ The editor opens automatically on first launch. When you finish, a one-time hint
 
 Drag the background to rotate. Choose **Build** to place a tree, then press **Esc** and drag the tree to move it. Under **Build → Terrain**, choose **Draw path** and drag across grass. Release to finish.
 
-Open **World** and click a season. The gold check marks your active world. **Restore Starter**, **Randomize** and **Clear World** affect only that season. Each asks for confirmation and supports undo.
-
-![World menu with Summer selected and three actions below the season cards](docs/world.png)
+Open **World** to choose a season and manage named worlds. **Randomize** and **Clear World** affect only the current world and support undo. Deleting a saved world is permanent.
 
 Press **Esc** or click outside to close the panel. Click the **checkmark on the toolbar** to return to your wallpaper.
 
@@ -33,51 +42,9 @@ Open the DMG and drag RoundAcre onto Applications.
 
 ![Drag RoundAcre left to the Applications folder](docs/install.png)
 
-### Building from source
+## Shared builds
 
-Open **build/apps.noindex/RoundAcre.app** if already built. From a fresh checkout, use macOS 13 or later with Xcode Command Line Tools, Node.js and npm. Run from the repository root.
-
-```sh
-npm ci
-bash macos/build.sh
-open "build/apps.noindex/RoundAcre.app"
-```
-
-Open the globe menu and choose **Edit World → Settings → Desktop** to change the wallpaper framing. Drag to rotate, Shift-drag to reposition, and scroll to adjust size. Click Done to restore click-through mode. Settings also includes backgrounds, lighting, weather, motion and local world import/export. Quit through the globe menu to reveal your existing wallpaper.
-
-Settings → Desktop defaults to Primary Display. Choose a connected screen or All Displays. Under All Displays, use Adjust to select the screen whose position and scale you want to change. Run `node --test tests/world.test.js` for the spherical editing tests. See [PROJECT.md](PROJECT.md) for limitations and test instructions.
-
-## Browser launch
-
-Download or clone the repository and open **index.html** in Safari or Chrome with WebGL 2 enabled. The file runs offline on its own. No server or installation is required.
-
-## Edit the planet
-
-Choose **Edit World** on macOS or **Edit world** in the browser. Drag empty terrain or the background to orbit and scroll to zoom. Click a prop to select it. Drag it directly and release on green to move it. A blocked drop returns it to its starting point.
-
-- Open **Build** and choose a thumbnail from Buildings, Nature, Animals, Terrain or Decorations. Click to place on green. Keep clicking to place more copies, then press **Esc** to stop. Red means a location is blocked.
-- Under **Terrain**, drag with **Draw path** and **Erase path**. Each stroke is undoable. Drag from the star field to orbit while using a brush.
-- Use **Terrain → Water** to draw rivers or fill a lake with overlapping strokes. **Erase water** restores land. Under **Decorations**, drag with **Fence** and return to the first post to close a loop. Exit the tool to select and delete a run.
-- Drag with **Buildings → Jetty** to draw decks over land and water. Release near another deck to join. Blocked strokes keep the valid portion.
-- Open **Settings → Rotation** for Standard, Free Rotation or an axis lock. Click terrain or a prop and choose **Set as Top** to change the orbit axis.
-- Use **World** to switch between Spring, Summer, Autumn and Winter. Animals return to their placed positions while editing.
-- Click an existing object to reveal rotation, duplication and deletion controls.
-- Use **Q** and **R** to turn the selection or preview in 15° steps. Use **Delete** to remove a selected object.
-- **Undo** and **Redo** step through edits. **World** offers **Restore Starter**, **Randomize** and **Clear World**. Each asks for confirmation and can be undone.
-- **Esc** cancels a preview. The checkmark leaves the editor. Confirmed edits and framing save locally per season. Browser saves depend on storage permissions and the page origin.
-
-## Browser features
-
-- Explore rolling meadows, ponds, winding paths, cottages, orchards, and farm animals.
-- Watch windmill sails turn and chimney smoke drift under soft lighting. Reduced motion pauses both effects.
-- Drag to rotate through 360° and scroll or pinch to zoom. Arrow keys and +/− also work.
-- Press **F** for a full-screen view, **Esc** to exit, or **0** to reset the view.
-
-## Rebuild from source
-
-With Node.js and npm installed, run `npm ci` followed by `npm run build`. This regenerates `index.html`.
-
-Run `node --test tests/world.test.js` for the spherical editing tests. See [PROJECT.md](PROJECT.md) for the approved design, architecture, and roadmap.
+Run `npm ci` once. Use `npm run build:web` for static hosting from `dist/web`, `npm run build` for offline index.html or `bash macos/build.sh` on a Mac with Xcode Command Line Tools. See [PROJECT.md](PROJECT.md) for the release workflow.
 
 ## Personal use
 

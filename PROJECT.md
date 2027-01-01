@@ -132,7 +132,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
 | M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
-| M6 | M1–M7 approved, M8 in review | Shared Build catalogue and asset expansion |
+| M6 | M1–M8 approved | Shared Build catalogue and asset expansion |
 | M7 / M7.1 | Approved (v0.7.0) | Performance, stability, multiple displays, local weather and world generation |
 | M8 | Complete (v1.0.0) | Apple Silicon packaging and login startup for v1.0 |
 
@@ -477,12 +477,18 @@ The shared version 1 gallery index in `src/gallery.js` stores names, stable IDs,
 
 Validation passed with 54 Node tests, an isolated Chrome gallery walkthrough and native `--check` including duplicate/delete, seasonal switching, write failure, recovery and suspension. Rebuilt and reinstalled the signed app. All 16 existing JSON files matched their prelaunch SHA-256 hashes. Comprehensive benchmarking remains scheduled for M9.
 
-## Unified catalogue M8 — static web app, awaiting approval
+## Unified catalogue M8 — static web app, approved
 
 Run `npm ci` then `npm run build:web` and serve `dist/web` over HTTP(S). Only the self-contained index is hosted. WebGL 2 is required. The offline browser build (`npm run build`) and Mac build (`bash macos/build.sh`) bundle the same src/main.js, assets, editor and gallery. Shared changes ship on the next respective build. The native app retains its separate signing and installation workflow.
 
 src/platform.js handles host messages, persistence and export. Browser viewing supports performance modes and suspends on hidden tabs. Hardware power signals, display selection, wallpaper access and login controls remain native. Browser worlds, backups, previews and settings use localStorage per origin and browser profile, subject to quota and site-data clearing. Use World Data export/import in the matching season to transfer between Mac, preview and production. No cloud sync, backend or account required.
 
-Vercel Hobby project round-acre/roundacre connects to taha-ahmed08/roundacre. Feature pushes build previews. Production tracks main, with production builds temporarily ignored until approval. No production deployment requested.
+Vercel Hobby project round-acre/roundacre connects to taha-ahmed08/roundacre. Feature pushes build previews. Production tracks main.
 
 Checks passed for 54 existing Node tests plus the browser storage test, Chrome gallery, export/import, undo and corrupt-save recovery on reload, native --check and reinstall. All 16 installed JSON records were byte-identical after launch. M9 benchmarking remains deferred.
+
+## M10 — RoundAcre 2.0.0, Mac build 200 and web
+
+[Website](https://roundacre.vercel.app/) · [Release](https://github.com/taha-ahmed08/roundacre/releases/tag/v2.0.0). Shared M1–M8 validation carries forward. M9 comprehensive performance benchmarking remains deferred.
+
+For each release update package.json, package-lock.json and the plist marketing version together, increment the Mac build number and regenerate index.html. The browser title uses the package version and native builds check version agreement. Test the shared engine on the feature preview and Mac. After approval merge into main for automatic Vercel production. Package the same revision with bash macos/package.sh, tag it and publish the DMG, ZIP, SHA256SUMS and notes. Verify the public site, latest-release link and downloaded hashes. Keep bundle identity and the legacy data directory unchanged.
