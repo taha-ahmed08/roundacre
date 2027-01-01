@@ -4,12 +4,22 @@ import {serialize,restore,readImport} from './saves.js';
 
 export const defaults={quality:modes[0],background:'Space',color:'#172742',end:'#563f69',density:100,brightness:100,
   shooting:true,twinkle:true,planets:false,nebula:false,
-  lighting:'Day',weather:'Off',animals:true,environment:true,pause:false,auto:false,speed:'Slow'};
-export function darkness(mode,date=new Date()){
-  if(mode!=='Automatic')return mode==='Night'?1:0;
+  lighting:'Daytime',calendar:false,weather:'Off',animals:true,environment:true,pause:false,auto:false,speed:'Slow'};
+export const lightingModes=['Automatic','Sunrise','Daytime','Sunset','Night'];
+export function calendarSeason(date=new Date()){
+  return ['Winter','Spring','Summer','Autumn'][Math.floor((date.getMonth()+1)/3)%4];
+}
+
+// Darkness plus two independent colour weights. The twilight accents fade
+// to zero at both ends so the cycle joins the exact day and night palettes.
+export function lightingAt(mode,date=new Date()){
   const h=date.getHours()+date.getMinutes()/60+date.getSeconds()/3600;
-  const x=Math.min(1,Math.max(0,(Math.abs(h-12)-5)/2));
-  return x*x*(3-2*x);
+  const x=Math.max(0,Math.min(1,(Math.abs(h-12)-5)/2));
+  const night=mode==='Automatic'?x*x*(3-2*x):
+    mode==='Night'?1:mode==='Sunrise'||mode==='Sunset'?.5:0;
+  const warmth=4*night*(1-night);
+  const morning=mode==='Automatic'?h<12:mode==='Sunrise';
+  return [night,morning?warmth:0,morning?0:warmth];
 }
 
 export function settings(p,store,planet,api){
@@ -90,8 +100,10 @@ export function settings(p,store,planet,api){
   });
   field('density','Star density',200);field('brightness','Brightness',200);
   for(const [id,label] of Object.entries(effects))field(id,label);
-  section('Lighting');field('lighting','Light',['Day','Night','Automatic']);
-  section('Environment');field('weather','Weather',['Off','Rain','Snow','Falling leaves']);
+  section('Lighting');field('lighting','Light',lightingModes);
+  section('Environment');
+  field('calendar','Follow calendar seasons');
+  field('weather','Weather',['Off','Rain','Snow','Falling leaves']);
   section('Rotation');group.append($('rotation-row'));
   section('Motion');field('animals','Animals');field('environment','Environment');
   field('pause','Pause Animation');field('auto','Auto-Rotate');field('speed','Rotation Speed',['Slow','Normal','Fast']);
@@ -138,10 +150,10 @@ export function readSettings(saved,report){
   const result={...defaults};
   if(saved==null)return result;
   const choices={quality:modes,background:['Space','Solid','Gradient','Image','macOS wallpaper'],
-    lighting:['Day','Night','Automatic'],weather:['Off','Rain','Snow','Falling leaves'],speed:['Slow','Normal','Fast']};
+    lighting:lightingModes,weather:['Off','Rain','Snow','Falling leaves'],speed:['Slow','Normal','Fast']};
   for(const key of Object.keys(defaults)){
     if(!Object.hasOwn(saved,key))continue;
-    const value=saved[key];
+    const value=key==='lighting'&&saved[key]==='Day'?'Daytime':saved[key];
     const valid=choices[key]?choices[key].includes(value):
       typeof defaults[key]==='boolean'?typeof value==='boolean':
       typeof defaults[key]==='number'?Number.isFinite(value)&&value>=0&&value<=200:

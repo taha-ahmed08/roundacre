@@ -561,6 +561,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
                document.querySelector('#rotation').closest('details').querySelector('summary').textContent!=='Rotation' ||
                document.querySelector('#space').children.length!==0 ||
                document.querySelector('#lighting').value!=='Night' ||
+               [...document.querySelector('#lighting').options].map(o=>o.value).join(',')!=='Automatic,Sunrise,Daytime,Sunset,Night' ||
+               document.querySelector('#calendar').checked ||
                !orbit.weather ||
                document.querySelector('#background').value!=='Gradient')return null;
             document.querySelector('#defaults').click();

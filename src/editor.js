@@ -9,7 +9,7 @@ import {V,paint} from './models.js';
 const $=id=>document.getElementById(id);
 const aqua=0x6effcd,red=0xff594f,gold=0xffda79;
 
-export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSeason,store){
+export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSeason,store,refreshClock){
   const dialog=$('confirm-world');
   let held=null,invalid=false;
   const ray=new T.Raycaster();
@@ -280,6 +280,7 @@ export function editor(planet,world,camera,canvas,redraw,finish,setTop,switchSea
     enabled=value;dragging=false;
     document.body.classList.toggle('editing',value);
     ui.hidden=!value;select(null);
+    queueMicrotask(refreshClock);
   }
   function cancel(){
     if(dialog.open){dialog.close('cancel');return}

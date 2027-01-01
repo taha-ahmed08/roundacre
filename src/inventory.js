@@ -109,7 +109,7 @@ function thumbnails(planet,entries){
 export function inventory(planet,choose,replace,switchSeason,store){
   const drawer=$('drawer'),menu=$('world-options'),grid=$('tiles');
   const entries=[],tabs=[];
-  let category='Buildings';
+  let category='Buildings',theme;
   for(const [key,title] of Object.entries({build:'Build',world:'World',undo:'Undo',redo:'Redo',done:'Done',left:'Rotate left',right:'Rotate right',copy:'Duplicate',remove:'Delete',cancel:'Cancel'}))icon($(key),key,title);
   const search=$('search-assets'),seasonal=$('seasonal');
   const saved=store.read('catalogue')||{};
@@ -154,6 +154,7 @@ export function inventory(planet,choose,replace,switchSeason,store){
   seasonal.title='Show seasonal animals and decorations';
   seasonal.onclick=()=>{filtered=!filtered;show()};
   function populate(){
+    theme=planet.theme;
     entries.length=tabs.length=0;
     $('categories').replaceChildren();grid.replaceChildren();
     for(const [group,names] of Object.entries(groups)){
@@ -198,7 +199,7 @@ export function inventory(planet,choose,replace,switchSeason,store){
       panel.hidden=false;$(id).setAttribute('aria-expanded','true');
       if(id==='settings')panel.dispatchEvent(new Event('show'));
       if(id==='world')showWorld();
-      if(id==='build')show();
+      if(id==='build'){if(theme!==planet.theme)populate();show()}
     };
   }
   function showWorld(){

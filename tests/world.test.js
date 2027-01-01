@@ -469,12 +469,26 @@ test('automatic rotation preserves the chosen tilted axis regardless of manual m
   }
 });
 
-import {darkness,defaults} from '../src/settings.js';
-test('default daylight and local dusk and dawn ramps',()=>{
-  assert.equal(darkness(defaults.lighting),0);
-  assert.equal(darkness('Night'),1);
-  for(const [h,k] of [[0,1],[6,.5],[12,0],[18,.5],[23,1]])
-    assert.ok(Math.abs(darkness('Automatic',new Date(2026,1,1,h))-k)<1e-6);
+import {lightingAt,lightingModes,calendarSeason,defaults} from '../src/settings.js';
+test('local automatic lighting joins all four presets smoothly',()=>{
+  assert.equal(defaults.lighting,'Daytime');
+  assert.equal(readSettings({lighting:'Day'},assert.fail).lighting,'Daytime');
+  for(const mode of lightingModes)assert.equal(readSettings({lighting:mode},assert.fail).lighting,mode);
+  const sample=(hour,sec=0)=>lightingAt('Automatic',new Date(2026,1,1,hour,0,sec));
+  for(const [h,mode] of [[0,'Night'],[5,'Night'],[6,'Sunrise'],[7,'Daytime'],[12,'Daytime'],[17,'Daytime'],[18,'Sunset'],[19,'Night']]){
+    assert.deepEqual(sample(h),lightingAt(mode));
+    assert.ok(sample(h,-1).every((v,i)=>Math.abs(v-sample(h,1)[i])<.001));
+  }
+  assert.deepEqual(sample(6),[.5,1,0]);
+  assert.deepEqual(sample(18),[.5,0,1]);
+});
+test('calendar follows local month boundaries only when enabled',()=>{
+  assert.equal(readSettings({},assert.fail).calendar,false);
+  assert.equal(readSettings({calendar:true},assert.fail).calendar,true);
+  for(const [m,before,after] of [[2,'Winter','Spring'],[5,'Spring','Summer'],[8,'Summer','Autumn'],[11,'Autumn','Winter']]){
+    assert.equal(calendarSeason(new Date(2026,m,1,0,0,-1)),before);
+    assert.equal(calendarSeason(new Date(2026,m,1)),after);
+  }
 });
 test('imports validate before replacement and retain undo history',()=>{
   world.configure('Autumn');

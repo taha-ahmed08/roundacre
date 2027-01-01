@@ -132,7 +132,7 @@ Twelve Node tests passed, including starter mesh comparisons, water and building
 | M3 / M3.1 | Approved (v0.4.0) | Inventory, compact editing controls, ponds and connected paths |
 | M4 | Approved (v0.5.0) | Drawing, rotation, local saves, animal behaviour and seasonal worlds |
 | M5 / M5.1 | Approved (v0.6.0) | Wallpaper personalization |
-| M6 | M1 approved, M2 in review | Shared Build catalogue and asset expansion |
+| M6 | M1–M2 approved, M3 in review | Shared Build catalogue and asset expansion |
 | M7 / M7.1 | Approved (v0.7.0) | Performance, stability, multiple displays, local weather and world generation |
 | M8 | Complete (v1.0.0) | Apple Silicon packaging and login startup for v1.0 |
 
@@ -172,8 +172,8 @@ The macOS menu contains only **Edit World** and **Quit RoundAcre**. Open the too
 | Category | Behaviour |
 | --- | --- |
 | Background | Space uses the approved stars at 100% density and brightness. Solid and Gradient have colour pickers. Image stores a local JPEG copy up to 2560 pixels on its long edge. The native macOS option reads a static primary-display image when available. Dynamic or inaccessible wallpapers may be unavailable or differ from the current desktop. |
-| Lighting | Day preserves the original lights. Night cools and dims the scene while increasing window emission. Automatic eases between them from 5–7 am and 5–7 pm local time. |
-| Environment | Optional rain, snow or falling leaves. Off by default. |
+| Lighting | Automatic follows local time. Sunrise, Daytime (default), Sunset and Night lock a palette. |
+| Environment | Optional weather and Follow calendar seasons are off by default. |
 | Rotation | Standard (default), Free Rotation, Vertical Only, Horizontal Only and Roll Only. The underlying per-world mode IDs are unchanged. |
 | Motion | Animal and environment switches, Pause Animation, Auto-Rotate and speed. Environmental motion includes weather, seasonal particles, windmills and smoke. |
 | Desktop | Expand to preview actual framing, use the position and scale sliders or Shift-drag and scroll. Reset View restores the opening composition. Collapse to resume object editing. |
@@ -422,7 +422,7 @@ Version 1 saves keep their original per-season asset indices. Append new templat
 
 37 tests passed, covering all four catalogues, saved indices, imported objects, habitat, bridge collision and undo, seasonal generation and performance budgets. The native check passed including Winter previews, click-through, pause, lifecycle recovery and two-display sync. The reinstalled app launched with all 13 saved JSON files unchanged. No new power or dense-world benchmarks were run.
 
-## Unified catalogue M2 — awaiting approval
+## Unified catalogue M2 — approved
 
 Build searches across categories as you type. Star a tile to favourite it. The clock shows the last 12 distinct successful placements or drawing tools. Both lists persist across seasons in the separate catalogue record. Seasonal limits the view to native animals and seasonal decorations while leaving shared scenery available. Turn it off for the full catalogue. World retains the four cards and two confirmed actions, Randomize World and Clear World, with one undo step and normal seasonal autosave.
 
@@ -431,3 +431,11 @@ The old generator reused the same four lakes, one front lane and two lot pattern
 [Review 12 generated worlds with their seeds](docs/generated-worlds.jpg). These are browser renders at the default orientation. To reproduce, configure the labelled season and call randomize(planet, seed).
 
 All 37 tests passed, including seeds 1–24 per season (96 worlds) covering all six styles, distinct layouts, collisions, path clearance, bridge water and land checks, species, habitat, replay and undo. Browser checks covered search, favourites, filtering, recent placement and both World actions being present. The rebuilt native check passed including previews, filtering, pause, sleep recovery and two-display sync. After reinstall and launch, all 13 existing saved files matched their pre-install hashes. Performance modes remain unchanged. Comprehensive profiling is deferred to M9.
+
+## Unified catalogue M3 — dynamic lighting and environments, awaiting approval
+
+Settings → Lighting retains the original daylight and reads older Day preferences as Daytime. Automatic interpolates through peach sunrise from 05:00–07:00 and amber sunset from 17:00–19:00 local time. These are clock windows without location access. Windows and lantern glass use the shared emissive shader. Lighting changes leave backgrounds, shadow geometry and performance budgets intact. Twilight samples run every 15 seconds. Unchanged light values leave the renderer idle. Suspension stops the clock and resume refreshes it.
+
+Settings → Environment → Follow calendar seasons is opt-in. The local calendar uses Northern Hemisphere seasons beginning March 1, June 1, September 1 and December 1. The primary renderer waits for editing to end, flushes changes and loads the independent seasonal save through the existing switch and display sync path. Manual choices remain available while editing. Turn off calendar switching to keep a different season on the wallpaper.
+
+38 tests passed. A browser check simulated a calendar boundary during editing, save restoration, idle frame stability and one paused lighting redraw without a shadow refresh. The single-display native check passed including preferences, pause, click-through and suspension recovery. The reinstalled app launched with all 16 JSON files unchanged. Physical midnight rollover and multi-display calendar switching remain unverified. Profiling remains scheduled for M9.
