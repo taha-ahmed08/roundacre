@@ -526,7 +526,7 @@ main.onpointerdown=e=>{
   main.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   movingPlanet=prefs.adjusting&&e.shiftKey;
   if(edit.enabled&&!prefs.adjusting){
-    press=pointers.size===1?{x:e.clientX,y:e.clientY}:null;
+    press=pointers.size===1?{x:e.clientX,y:e.clientY,shift:e.shiftKey}:null;
     if(!press){edit.drop(false);carrying=false;edit.drag(true)}
     target.copy(world.quaternion);
   }
@@ -563,7 +563,7 @@ main.onlostpointercapture=main.onpointerup=main.onpointercancel=e=>{
     }
     edit.drag(false);
     if(press&&e.type==='pointerup'&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<5)
-      edit.click(e.clientX,e.clientY);
+      edit.click(e.clientX,e.clientY,press.shift||e.shiftKey);
     press=null;
   }
 };

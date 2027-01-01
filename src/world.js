@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {Model,V,paint,basis} from './models.js';
+import {paintRegions} from './appearance.js';
 import {height,ground,patches,waterDistance,pondBank} from './terrain.js';
 import {village} from './village.js';
 import {fenceRun,boardwalk} from './fence.js';
@@ -49,9 +50,9 @@ export function clearance(item,n){
     const local=n.clone().multiplyScalar(10).applyMatrix4(item.matrix.clone().invert())
       .applyMatrix4(basis(up,name==='Jetty'?1.02:yaw,1,item.asset.origin.length()).invert());
     if(local.y< -5)return Infinity;
-    const s=radius/2.3;
+    const s=(item.asset.base||item.asset).radius/2.3;
     return Math.hypot(Math.max(0,Math.abs(local.x)-(name==='Jetty'?.46:2.01*s)),
-      Math.max(0,Math.abs(local.z)-(name==='Jetty'?1:1.68*s)));
+      Math.max(0,Math.abs(local.z)-(name==='Jetty'?1:1.68*s)))*(item.asset.scale||1);
   }
   const r=['Tree','Apple tree','Cherry tree','Pine','Birch'].includes(name)?radius*.26:
     name==='Windmill'?radius*.95:radius;
@@ -60,14 +61,15 @@ export function clearance(item,n){
   return Math.sqrt(d)*10-r;
 }
 export function pose(id,asset,point=asset.origin,orientation=new T.Quaternion()){
-  const matrix=new T.Matrix4().makeRotationFromQuaternion(orientation);
-  matrix.setPosition(point.clone().sub(asset.origin.clone().applyQuaternion(orientation)));
+  const scale=asset.scale||1;
+  const matrix=new T.Matrix4().makeRotationFromQuaternion(orientation).scale(V(scale,scale,scale));
+  matrix.setPosition(point.clone().sub(asset.origin.clone().multiplyScalar(scale).applyQuaternion(orientation)));
   const up=asset.up.clone().applyQuaternion(orientation);
-  const shadows=point===asset.origin&&asset.name!=='Fence'?asset.shadows:asset.shadows.map(p=>({...p,n:p.n.clone().multiplyScalar(height(p.n)).applyMatrix4(matrix).normalize()}));
+  const shadows=scale===1&&point===asset.origin&&asset.name!=='Fence'?asset.shadows:asset.shadows.map(p=>({...p,r2:p.r2*scale*scale,n:p.n.clone().multiplyScalar(height(p.n)).applyMatrix4(matrix).normalize()}));
   const centers=[point];
   if(asset.name==='Bridge'){
     const along=V(0,0,1).applyMatrix4(basis(asset.up)).applyQuaternion(orientation);
-    for(const step of [-3,-2,-1,1,2,3])centers.push(point.clone().addScaledVector(along,step*.49));
+    for(const step of [-3,-2,-1,1,2,3])centers.push(point.clone().addScaledVector(along,step*.49*scale));
   }
   if(asset.name==='Jetty'&&!asset.line){
     const frame=basis(asset.up,1.02,1,asset.origin.length()+.19).premultiply(matrix);
@@ -100,7 +102,7 @@ export function collision(candidate,items){
   // In-place turns preserve circular footprints, even for closely spaced
   // objects in the authored starter scene. Fences sweep an arc and must recheck.
   const prior=items.find(i=>i.id===candidate.id);
-  if(prior?.point===candidate.point&&!['Fence','Bridge'].includes(a.name))return null;
+  if(prior?.point===candidate.point&&prior.asset.radius===a.radius&&!['Fence','Bridge'].includes(a.name))return null;
   for(const other of items){
     if(other.id===candidate.id)continue;
     const b=other.asset;
@@ -118,6 +120,7 @@ const identityMatrix=new T.Matrix4();
 function copyPart(src,a,offset,positions,colors,normals,indices,first,matrix,orientation){
   const start=a.vertex*3,end=start+a.vertices*3;
   colors.set(a.colors||src.attributes.color.array.subarray(start,end),offset*3);
+  if(a.appearance)paintRegions(a,colors,offset*3);
   // Rigid transforms preserve the local normals of every disjoint model.
   if(matrix.equals(identityMatrix)){
     positions.set(src.attributes.position.array.subarray(start,end),offset*3);
@@ -231,8 +234,63 @@ export class Planet {
     this.animateAnimals(animalTime,stop,options,night);
     for(const node of this.animated.children)node.userData.owner.asset.tick(node,t);
   }
-  // Only the grabbed vertex range changes during a drag. Keep both the
-  // approved source buffers and history immutable until the pointer releases.
+  // Rotate anchors as a rigid group on the sphere, then resample each elevation.
+  transformGroup(group,rotation){
+    return group.map(item=>{
+      const {asset,id}=item;
+      if(asset.line)return this.structure(asset.name,asset.line.map(n=>n.clone().applyQuaternion(rotation)),id);
+      const n=item.point.clone().normalize().applyQuaternion(rotation);
+      const point=n.clone().multiplyScalar(height(n,waterDistance(n,this.blank,this.terrain.ponds)));
+      const aligned=new T.Quaternion().setFromUnitVectors(item.up.clone().applyQuaternion(rotation),n);
+      return pose(id,asset,point,aligned.multiply(rotation).multiply(item.orientation).normalize());
+    });
+  }
+  groupIssue(group){
+    const ids=new Set(group.map(i=>i.id));
+    const scene=Object.create(this);
+    scene.items=this.items.filter(i=>!ids.has(i.id));
+    // Check movable props before runs, which have their own ground-contact rules.
+    for(const item of group){
+      if(item.asset.line)continue;
+      const issue=scene.issue(item,true);
+      if(issue)return issue;
+      scene.items.push(item);
+    }
+    for(const item of group){
+      const {name,line}=item.asset;
+      if(!line)continue;
+      if(scene.fenceOverlap(line,name))return 'Overlapping '+name.toLowerCase();
+      for(const n of line){
+        const issue=scene.brushIssue(name,n);
+        if(issue)return issue;
+      }
+      scene.items.push(item);
+    }
+    return '';
+  }
+  saveGroup(group){
+    if(!group.length||this.groupIssue(group))return false;
+    const changes=new Map(group.map(i=>[i.id,i]));
+    const items=this.items.map(i=>{
+      const next=changes.get(i.id);changes.delete(i.id);
+      return next||i;
+    });
+    this.commit(items.concat([...changes.values()]));
+    return true;
+  }
+  hideGroup(group){
+    if(this.batch.geometry===this.source)this.batch.geometry=this.source.clone();
+    const attr=this.batch.geometry.attributes.position;
+    const ids=new Set(group.map(i=>i.id));
+    for(const item of group){
+      const first=this.offsets.get(item.id)*3;
+      attr.array.fill(0,first,first+item.asset.vertices*3);
+    }
+    attr.clearUpdateRanges();attr.needsUpdate=true;
+    for(const node of this.animated.children)if(ids.has(node.userData.owner.id))node.visible=false;
+    this.land.reShade(this.items.flatMap(i=>ids.has(i.id)?[]:i.shadows));
+  }
+  // Only update the selected vertex range during single-object drags.
   grab(item){
     const g=this.batch.geometry;
     if(g===this.source)this.batch.geometry=g.clone();
@@ -277,32 +335,32 @@ export class Planet {
     this.future.length=0;
     this.apply(items,blank,terrain);this.onChange?.();
   }
-  brushIssue(tool,n){
+  brushIssue(tool,n,width=1){
     const fence=tool==='Fence',jetty=tool==='Jetty',erase=tool==='Erase water';
     if(tool==='Erase path')return '';
     const path=tool==='Draw path';
-    if((fence||path)&&waterDistance(n,this.blank,this.terrain.ponds)<(path?.66:.32))return 'Too close to water';
+    if((fence||path)&&waterDistance(n,this.blank,this.terrain.ponds)<(path?.41*width+.25:.32))return 'Too close to water';
     for(const item of this.items){
       const {name}=item.asset;
       if(detail.has(name)||name==='Bridge'&&(path||tool==='Water')||fence&&name==='Fence'||jetty&&name==='Jetty')continue;
       if(path&&!footprints[name]&&!['Cottage','Windmill','Tree','Pine','Apple tree','Cherry tree','Rock'].includes(name))continue;
       if(!erase&&!jetty&&['Duck','Lily pad','Rowboat'].includes(name))continue;
       if(erase&&!['Duck','Lily pad','Rowboat','Jetty','Reeds'].includes(name))continue;
-      const margin=path?.23:fence?.14:jetty?.46:erase?1:1.39;
+      const margin=path?.23*width:fence?.14:jetty?.46:erase?.94*width+.06:.72*width+.67;
       if(clearance(item,n)<margin)return 'Blocked by '+name.toLowerCase();
     }
     return '';
   }
-  finishWater(points,erase){
-    if(!points.length||points.some(n=>this.brushIssue(erase?'Erase water':'Water',n))){
+  finishWater(points,erase,width=1){
+    if(!points.length||points.some(n=>this.brushIssue(erase?'Erase water':'Water',n,width))){
       this.land.sculpt(this.terrain.ponds);return false;
     }
-    if(erase&&points.every(n=>waterDistance(n,this.blank,this.terrain.ponds)>1.55)){
+    if(erase&&points.every(n=>waterDistance(n,this.blank,this.terrain.ponds)>.94*width+.61)){
       this.land.sculpt(this.terrain.ponds);return false;
     }
-    const ponds=[...this.terrain.ponds,{points,erase}];
+    const ponds=[...this.terrain.ponds,width===1?{points,erase}:{points,erase,width}];
     const items=this.items.filter(i=>!detail.has(i.asset.name)||
-      !(erase?i.asset.name==='Ripple':true)||!points.some(n=>i.point.clone().normalize().distanceToSquared(n)<.023));
+      !(erase?i.asset.name==='Ripple':true)||!points.some(n=>i.point.clone().normalize().distanceToSquared(n)<((.72*width+.8)/10)**2));
     this.commit(items,this.blank,{...this.terrain,ponds});
     return true;
   }
@@ -317,10 +375,10 @@ export class Planet {
     }
     return nearest;
   }
-  fenceOverlap(line){
+  fenceOverlap(line,kind='Fence'){
     // Permit joins at end posts, but reject retracing an existing rail.
     for(const item of this.items){
-      if(item.asset.name!=='Fence')continue;
+      if(item.asset.name!==kind)continue;
       let length=0;
       const centers=item.centers.map(c=>c.clone().normalize());
       for(let i=1;i<line.length;i++){
@@ -347,21 +405,21 @@ export class Planet {
     this.commit([...this.items,item]);
     return true;
   }
-  pathIssue(n){return this.brushIssue('Draw path',n)}
+  pathIssue(n,width){return this.brushIssue('Draw path',n,width)}
   finishPath(){
     const path=this.land.readPath();
     this.commit(this.items,this.blank,{...this.terrain,path});
   }
-  issue(candidate){
+  issue(candidate,grouped=false){
     const {name,radius}=candidate.asset;
-    if(name==='Ripple'||['Fence','Jetty'].includes(name)&&!this.items.some(i=>i.id===candidate.id))return 'Use a drawing tool';
+    if(name==='Ripple'||!grouped&&['Fence','Jetty'].includes(name)&&!this.items.some(i=>i.id===candidate.id))return 'Use a drawing tool';
     if((isVillager(name)||name==='Rowboat')&&!this.items.some(i=>i.id===candidate.id)){
       if(isVillager(name)&&this.items.filter(i=>isVillager(i.asset.name)).length>=24)return 'Villager limit reached';
       if(name==='Rowboat'&&this.items.filter(i=>i.asset.name===name).length>=12)return 'Boat limit reached';
     }
     const aquatic=['Duck','Lily pad','Rowboat'].includes(name);
     for(const p of candidate.centers){
-      const d=waterDistance(p.clone().normalize(),this.blank,this.terrain.ponds);
+      const d=waterDistance(p.clone().normalize(),this.blank,this.terrain.ponds,((radius*1.18+1.5)/10)**2);
       if(aquatic&&d> -radius*(name==='Rowboat'?1:.7))return 'Needs water';
       const clearance=name==='Cottage'?radius*1.18+.28:radius+.05;
       if(!aquatic&&!['Jetty','Reeds','Bridge'].includes(name)&&d<clearance)return 'Too close to water';

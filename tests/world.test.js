@@ -855,3 +855,116 @@ test('living preferences, animal sleep cycles and bounded optional insects',()=>
   }
   world.apply([],true);assert.equal(insects(world,true),null);
 });
+
+import {customize,limits} from '../src/appearance.js';
+import {pose,geometryFor} from '../src/world.js';
+function styled(item,appearance){
+  return pose(item.id,customize(item.asset,appearance),item.point,item.orientation);
+}
+test('custom regions, scale, reset and version 1 import preserve shared originals',()=>{
+  world.configure('Summer');
+  const cottage=residentAt('Cottage',sphere(0,0)),original=checksum(world.source);
+  world.commit([cottage],true);
+  const appearance={scale:1.2,roof:'#377a96',walls:'#eecbad'};
+  const home=styled(cottage,appearance);
+  assert.equal(home.asset.radius,cottage.asset.radius*1.2);
+  assert.ok(home.asset.origin.clone().applyMatrix4(home.matrix).distanceTo(home.point)<1e-6);
+  assert.ok(world.save(home));
+  const colors=world.batch.geometry.attributes.color.array;
+  const before=geometryFor(world.source,[cottage]).attributes.color.array;
+  for(const key of ['roof','walls']){
+    const [j]=home.asset.regions[key].ranges[0];
+    assert.notDeepEqual(colors.slice(j,j+3),before.slice(j,j+3));
+  }
+  assert.equal(checksum(world.source),original);
+  const data=JSON.parse(JSON.stringify(serialize(world)));
+  const expected=checksum(world.batch.geometry);
+  world.commit([],true);restore(world,data,true);
+  assert.equal(checksum(world.batch.geometry),expected);
+  assert.deepEqual(world.items[0].asset.appearance,appearance);
+  const reset=styled(world.items[0],{});
+  assert.equal(reset.asset,cottage.asset);
+  assert.ok(world.save(reset));world.undo();assert.equal(checksum(world.batch.geometry),expected);
+  assert.equal(world.duplicate(world.items[0]).asset,world.items[0].asset);
+  for(const invalid of [{scale:40},{scale:-1},{roof:'red'},{unknown:'#ffffff'}]){
+    data.items[0][4]=invalid;
+    assert.throws(()=>restore(world,data,true));
+    assert.equal(checksum(world.batch.geometry),expected);
+  }
+});
+test('scaled actors retain geometry and reject overlapping or unsuitable footprints',()=>{
+  world.configure('Summer');world.commit([],true);
+  const a=residentAt('Bench',sphere(0,0)),b=residentAt('Bench',sphere(9,0));
+  assert.ok(world.save(a)&&world.save(b));
+  assert.ok(!world.save(styled(a,{scale:1.5})));
+  const pond=V(0,0,1);
+  world.commit([],true,{ponds:[{points:[pond],erase:false}],path:null});
+  const boat=residentAt('Rowboat',pond,-1);
+  assert.equal(world.issue(boat),'Needs water');
+  assert.ok(world.save(styled(boat,{scale:.75})));
+  const fox=styled(residentAt('Fox',sphere(40,0)),{scale:1.2});
+  assert.ok(world.save(fox));
+  const size=()=>new T.Box3().setFromBufferAttribute(world.batch.geometry.attributes.position).getSize(V()).length();
+  const init=size();world.tick(1);world.tick(1.1,true);assert.ok(Math.abs(size()-init)<.001);
+  assert.deepEqual(limits(fox.asset),[.8,1.25]);
+});
+test('spherical groups cross poles, duplicate, undo and reject invalid moves atomically',()=>{
+  world.configure('Spring');world.commit([],true);
+  const pair=[styled(residentAt('Lantern',sphere(-8,0)),{scale:1.4}),residentAt('Bench',sphere(8,0))];
+  world.commit(pair,true);
+  const rotation=new T.Quaternion().setFromAxisAngle(V(1),-Math.PI/2);
+  const moved=world.transformGroup(pair,rotation);
+  assert.ok(moved.every(i=>i.up.y>.98&&Math.abs(i.point.length()-height(i.up,5))<1e-6));
+  const depth=world.history.length;
+  assert.ok(world.saveGroup(moved));assert.equal(world.history.length,depth+1);
+  world.undo();assert.deepEqual(world.items,pair);world.redo();assert.deepEqual(world.items,moved);
+  const copies=pair.map(i=>world.duplicate(i));
+  assert.ok(world.saveGroup(copies));assert.equal(world.items.length,4);
+  assert.ok(!world.saveGroup(world.transformGroup(copies,rotation)));
+  assert.equal(world.items.length,4);
+  world.undo();assert.equal(world.items.length,2);
+  world.commit(pair,true,{ponds:[moved[0].up],path:null});
+  const current=world.items;
+  assert.ok(!world.saveGroup(moved));assert.equal(world.items,current);
+  world.hideGroup(pair);world.apply(...world.snapshot());
+  assert.equal(checksum(world.batch.geometry),checksum(geometryFor(world.source,pair)));
+});
+test('variable water and path widths match previews, history, validation and saved terrain',()=>{
+  world.configure('Winter');world.commit([],true);
+  const n=sphere(0,0),edge=sphere(5,0);
+  world.land.waterBrush([n],false,1.6);
+  const nearest=()=>Math.min(...world.land.geometry.attributes.land.array.filter((_,i)=>i%3===1));
+  const preview=nearest();assert.ok(world.finishWater([n],false,1.6));
+  assert.equal(nearest(),preview);
+  assert.ok(waterDistance(edge,true,world.terrain.ponds)<0);
+  world.undo();assert.ok(waterDistance(edge,true,world.terrain.ponds)>0);world.redo();
+  const path=sphere(70,0);world.land.stroke(path,path,false,1.6);world.finishPath();
+  const saved=JSON.parse(JSON.stringify(serialize(world))),expected=checksum(world.land.geometry);
+  world.commit([],true);restore(world,saved,true);assert.equal(checksum(world.land.geometry),expected);
+  saved.ponds[0].width=10;assert.throws(()=>restore(world,saved,true));
+  world.commit([],true);
+  world.land.stroke(path,path,false,.6);
+  assert.ok(Math.min(...world.land.readPath())>Math.min(...world.history.at(-1)[2].path));
+  world.commit([residentAt('Lantern',sphere(10,0))],true);
+  assert.equal(world.brushIssue('Water',n,.6),'');assert.ok(world.brushIssue('Water',n,1.6));
+});
+
+test('groups resample drawn structures and reject retracing without changing history',()=>{
+  world.configure('Autumn');
+  for(const name of ['Fence','Jetty']){
+    world.commit([],true);
+    const line=Array.from({length:20},(_,i)=>sphere(i*.6,5));
+    const original=[world.structure(name,line),residentAt('Lantern',sphere(0,-9))];
+    world.commit(original,true);
+    const copies=original.map(i=>({...i,id:world.next++}));
+    const depth=world.history.length;
+    assert.ok(!world.saveGroup(copies));assert.equal(world.history.length,depth);
+    const rotated=world.transformGroup(copies,new T.Quaternion().setFromAxisAngle(V(0,1),1));
+    assert.ok(world.saveGroup(rotated));assert.equal(world.items.length,4);
+    const saved=serialize(world);
+    world.undo();assert.equal(world.items.length,2);
+    world.redo();assert.deepEqual(serialize(world),saved);
+    restore(world,JSON.parse(JSON.stringify(saved)),true);
+    assert.deepEqual(serialize(world),saved);
+  }
+});

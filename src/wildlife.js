@@ -119,10 +119,10 @@ export function extraAsset(name,index,theme){
     'Polar bear':[.92,1.14],Hedgehog:[.39,.75],Squirrel:[.43,.77],Pumpkin:[.37,1],'Fallen leaves':[.12,1]
   })[name]??[footprints[name]??residents[name],1];
   const up=V(0,0,1),origin=up.clone().multiplyScalar(height(up));
-  const parts={};
+  const parts={},regions={};
   let geometry;
   function build(){
-    const m=new Model();
+    const m=new Model();m.regions=regions;
     m.group(basis(up,0,size,origin.length()),()=>{
       if(residents[name])residentModel(m,name,theme,parts);
       else if(footprints[name])homestead(m,name,theme);
@@ -135,7 +135,7 @@ export function extraAsset(name,index,theme){
     return m.mesh().geometry;
   }
   // One local template per asset, built only on preview, placement or load.
-  return {name,index,up,origin,radius,parts,yaw:0,first:0,vertex:0,
+  return {name,index,up,origin,radius,parts,regions,yaw:0,first:0,vertex:0,
     get source(){return geometry??=build()},
     get count(){return this.source.index.count},
     get vertices(){return this.source.attributes.position.count},

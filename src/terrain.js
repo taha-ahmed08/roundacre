@@ -143,9 +143,9 @@ export function ground(blank=false,theme={}){
     for(let i=0;i<directions.length;i++)land.setX(i,(values||basePath)[i]);
     land.needsUpdate=true;
   };
-  mesh.stroke=(a,b,erase)=>{
+  mesh.stroke=(a,b,erase,width=1)=>{
     const {land}=geo.attributes,ab=b.clone().sub(a),len=ab.lengthSq();
-    const r=erase?.68:.41;
+    const r=(erase?.68:.41)*width;
     let changed=false;
     for(let i=0;i<directions.length;i++){
       const n=directions[i];
@@ -162,13 +162,13 @@ export function ground(blank=false,theme={}){
   };
   // Preview only the newly touched cap. History stores the same brush
   // samples in planet coordinates so overlapping strokes have a common rim.
-  mesh.waterBrush=(points,erase)=>{
+  mesh.waterBrush=(points,erase,width=1)=>{
     const {position,land}=geo.attributes;
     for(const center of points){
       for(let i=0;i<directions.length;i++){
         const n=directions[i],sq=n.distanceToSquared(center);
-        if(sq>.03)continue;
-        const d=brushBank(land.getY(i),sqrt(sq)*10,erase);
+        if(sq>waterReach(width))continue;
+        const d=brushBank(land.getY(i),sqrt(sq)*10,erase,width);
         if(d===land.getY(i))continue;
         position.setXYZ(i,...n.clone().multiplyScalar(height(n,d)).toArray());
         land.setY(i,d);
@@ -219,16 +219,17 @@ export function surface(n,yaw=0,size=1,offset=0){
 export function pondBank(n,center){
   return n.distanceTo(center)*10-1.34+.11*sin(26*n.x+13*n.y)*cos(21*n.z-7*n.y);
 }
-export function waterDistance(n,blank,ponds){
+const waterReach=(width=1)=>.03*Math.max(1,width)**2;
+export function waterDistance(n,blank,ponds,reach=0){
   let d=blank?5:shore(n);
   for(const entry of ponds){
     if(!entry.points){d=min(d,pondBank(n,entry));continue}
     let sq=Infinity;
     for(const p of entry.points)sq=min(sq,n.distanceToSquared(p));
-    if(sq<=.03)d=brushBank(d,sqrt(sq)*10,entry.erase);
+    if(sq<=Math.max(waterReach(entry.width),reach))d=brushBank(d,sqrt(sq)*10,entry.erase,entry.width);
   }
   return d;
 }
-function brushBank(old,distance,erase){
-  return erase?max(old,.94-distance):min(old,distance-.72);
+function brushBank(old,distance,erase,width=1){
+  return erase?max(old,.94*width-distance):min(old,distance-.72*width);
 }

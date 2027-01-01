@@ -106,7 +106,8 @@ export function generate(planet,seed,front=V(0,0,1)){
   const rear=route.slice(streets.length);
   function place(name,n,face=null){
     if(items.length>=760)return;
-    const a=pick(bank.get(name)),r=a.radius,d=wet(n);
+    const a=pick(bank.get(name)),r=a.radius;
+    const d=waterDistance(n,true,ponds,((r*1.18+1.5)/10)**2);
     const aquatic=name==='Duck'||name==='Lily pad';
     if(name!=='Bridge'){
       if(aquatic?d> -r-.1:d<(name==='Cottage'?r*1.18+.32:r+.14))return;

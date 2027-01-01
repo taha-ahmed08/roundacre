@@ -83,7 +83,7 @@ export function life(planet,clearance){
     const base=basis(a.up,a.yaw,1,a.origin.length());
     const inverse=base.clone().invert(),local=new Float32Array(a.vertices*3);
     for(let j=0;j<a.vertices;j++)v.fromBufferAttribute(source,a.vertex+j).applyMatrix4(inverse).toArray(local,j*3);
-    const orient=new Quaternion().setFromRotationMatrix(item.matrix.clone().multiply(base));
+    const orient=new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(item.matrix.clone().multiply(base)));
     const home=item.point.clone().normalize();
     const actor={item,group,style,rate,rand,local,orient,home,offset:planet.offsets.get(item.id),
       phase:rand(0,6),wait:rand(1,14)};
@@ -176,6 +176,7 @@ export function life(planet,clearance){
       const sway=stop?0:style==='waddle'?.14*beat*walk:boat?.048*Math.sin(t*1.7):style==='swim'?.055*breath:.032*walk*beat;
       rotation.multiply(turn.setFromAxisAngle(axis.set(0,0,1),sway));
       frame.makeRotationFromQuaternion(rotation).setPosition(n.multiplyScalar(radius+lift));
+      if(item.asset.scale)frame.scale(v.setScalar(item.asset.scale));
       const graze=!stop&&(grazers.has(style)||item.asset.name==='Rabbit')?Math.max(0,Math.sin(t))**4*(1-walk)*(1-settle):0;
       const flap=flying&&!stop?Math.sin(t*5)*(style==='fly'?dist:.46)*(1-settle):0;
       const parts=item.asset.parts;

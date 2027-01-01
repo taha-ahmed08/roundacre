@@ -16,13 +16,15 @@ function house(m,name,ice){
   const trim=green||barn?cream:wood;
   const roof=green?0x66bdbb:barn?slate:log?0x34766b:0xc64e57;
   m.box(stone,0,-.1,0,2.48,.48,2.09);
-  m.box(wall,0,.78,0,2.4,1.4,2);
-  m.box(wall,0,1.47,0,1.69,1.69,1.99,0,0,pi/4);
+  m.region('walls',wall,()=>{
+    m.box(wall,0,.78,0,2.4,1.4,2);
+    m.box(wall,0,1.47,0,1.69,1.69,1.99,0,0,pi/4);
+  });
   for(const s of sides){
     for(const k of sides)m.box(trim,s*1.18,.81,k*.99,.1,1.46,.1);
     m.box(trim,0,1.46,s,2.43,.11,.1);
     m.box(trim,s*1.2,1.46,0,.1,.11,2.12);
-    m.box(roof,s*.67,2,0,1.98,.16,2.43,0,0,-s*pi/4);
+    m.region('roof',roof,()=>m.box(roof,s*.67,2,0,1.98,.16,2.43,0,0,-s*pi/4));
     if(ice)m.box(snow,s*.72,2.08,0,1.98,.11,2.44,0,0,-s*pi/4);
     for(let i=-2;i<=2;i++){
       if(log)m.box(i%2?oak:0x995332,s*1.2,.79+i*.26,0,.1,.25,2.16);

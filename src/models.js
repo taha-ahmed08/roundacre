@@ -40,6 +40,14 @@ paint.onBeforeCompile=shader=>{
 // Stamp the parts into one indexed mesh per batch, including a subtle baked gradient.
 export class Model {
   positions=[]; colors=[]; indices=[]; matrix=new T.Matrix4();
+  region(key,hex,draw){
+    const owner=this.current||this,offset=(owner.vertex||0)*3;
+    const regions=owner.regions??={};
+    const region=regions[key]??={color:'#'+hex.toString(16).padStart(6,'0'),ranges:[]};
+    const start=this.positions.length;
+    draw();
+    region.ranges.push([start-offset,this.positions.length-offset]);
+  }
   group(frame,draw){
     const prev=this.matrix;
     this.matrix=prev.clone().multiply(frame);
